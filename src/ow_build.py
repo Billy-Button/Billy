@@ -115,7 +115,8 @@ _KP = pathlib.Path(__file__).resolve().parent / "kpi"
 FEED = _json.load(open(_KP / "model_feed.json"))
 REG = _json.load(open(_KP / "model_register.json"))          # copy of the version named in claude/model/model-register.md
 REG_OK = REG["version"] == FEED["version"]
-FM_ = FEED["months"]; NOWI = FM_.index(f"{pl.TODAY:%b}")          # the month we are in
+FM_ = FEED["months"]; NOWI = FM_.index(f"{pl.Y:%b}")          # the month of the latest data day (on the 1st, last month)
+_PM = (pl.Y.replace(day=1) - _dt.timedelta(days=1))           # the last finished month
 MODEL_TAG = (f'Financial Model {FEED["version"]} · working draft · wages conditional on the roster review' if REG_OK
              else f'Model update pending: the register names {REG["version"]}; the app still holds {FEED["version"]}')
 FCL = "Forecast (12-week trend)"
@@ -136,8 +137,8 @@ def plus(c, i):
     return r[0], f(r[1] - r[0]), f(r[2] - r[1]), r[2]
 def stack_chart(c):
     lv = [fo(c, k) for k in LAYERS]
-    oct_ = occ_pct(c, month_days("2026-10")); mtd = occ_pct(c, [d for d in month_days(f"{pl.TODAY:%Y-%m}") if d <= pl.Y])
-    cols = [("Oct", oct_, "fin"), (FM_[NOWI], mtd, "mtd")] + [(FM_[i], i, "m") for i in range(NOWI + 1, len(FM_))]; n = len(cols)
+    oct_ = occ_pct(c, month_days(f"{_PM:%Y-%m}")); mtd = occ_pct(c, [d for d in month_days(f"{pl.Y:%Y-%m}") if d <= pl.Y])
+    cols = [(f"{_PM:%b}", oct_, "fin"), (FM_[NOWI], mtd, "mtd")] + [(FM_[i], i, "m") for i in range(NOWI + 1, len(FM_))]; n = len(cols)
     W, H, L, R, T, B = 340, 176, 4, 4, 16, 30; bw = (W - L - R) / n; hi = max([oct_, mtd] + [lv[2][i] for i in range(NOWI + 1, len(FM_))]) * 1.14
     ys = lambda p: T + (H - T - B) * (1 - p / hi); y0 = H - B; g = ""
     for j, (lab, v, kind) in enumerate(cols):

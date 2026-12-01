@@ -47,6 +47,7 @@ def yd_card():
                 f'<tr><td>{'✅' if st_s else '◦'} Pending → enrolled <small>started</small></td><td>{st_c:g}</td><td class="{"pos" if st_s else ""}">{("+%g" % st_s) if st_s else "0"}</td></tr>'
                 f'<tr><td>{'⚠️' if lo_s else '◦'} Left</td><td>{lo_c:g}</td><td class="{"neg" if lo_s else ""}">{("−%g" % lo_s) if lo_s else "0"}</td></tr>'
                 f'<tr class="tot"><td>Net for the day{split}</td><td></td><td>{("%+g" % net) if net else "0"}</td></tr>')
+        if vt == "Quiet day" and (enq or tc or ts or sum(v['of'] for v in vals)): vt, col = "No spots moved", "#8a837b"
         qn = ('<p class="mk-tag">Nothing recorded. The admin team works only part of the week (days to confirm with Robyn), '
               'and offers, forms moved into Owna and leaver notices are recorded on the days they work, so a quiet day may be a day off rather than no activity.</p>') if vt == "Quiet day" else ""
         return (f'<div class="mk-c {scope}"><div class="mk-status"><b style="color:{col}">{vt}:</b> {("%+g" % net) if net else "0"} spot{'' if abs(net)==1 else 's'}.</div>'
