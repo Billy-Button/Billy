@@ -161,6 +161,28 @@ for _c in F:
     F[_c]["wages"] = F[_c]["wages"][:4] + list(_f["wage_plan_forecast"]["total_wages"])
     F[_c]["inc"] = F[_c]["inc"][:4] + list(_f["income_total_forecast"])
     F[_c]["w2r"] = F[_c]["w2r"][:4] + list(_f["wage_plan_forecast"]["wage_to_revenue_pct"])
+# Forecast wages and income Nov–Jun: the finance team's forecast (Aman and Mani with Robyn, 1 Dec 26 draft), per Cameron 3 Dec 26.
+_FIN = _json.load(open(_pl.Path(__file__).resolve().parent / "kpi" / "fin_forecast.json"))
+FIN_TAG = _FIN["label"]
+for _c in F:
+    _g = _FIN["centres"][_c]
+    F[_c]["wages"] = F[_c]["wages"][:4] + _g["wages"][4:]
+    F[_c]["inc"] = F[_c]["inc"][:4] + _g["income"][4:]
+    F[_c]["w2r"] = F[_c]["w2r"][:4] + [round(100 * w / i, 1) for w, i in zip(_g["wages"][4:], _g["income"][4:])]
+# The month being tracked: the month of the latest day in the daily feed.
+import datetime as _dtm
+_LAST = max(d for d, h, b in DL.SM if b and d <= _dtm.date.today().isoformat())
+MKEY = _LAST[:7]; _MD = _dtm.date.fromisoformat(MKEY + "-01")
+MON, MONTH = f"{_MD:%b}", f"{_MD:%B}"; MI = FY.index(MON)
+_PM = (_MD - _dtm.timedelta(days=1)); PKEY = f"{_PM:%Y-%m}"
+_PH = {"2026-01-01","2026-01-26","2026-03-09","2026-04-03","2026-04-06","2026-06-08","2026-09-25","2026-11-03","2026-12-25","2026-12-28",
+       "2027-01-01","2027-01-26","2027-03-08","2027-03-26","2027-03-29","2027-06-14"}
+def _open_days(key):
+    d = _dtm.date.fromisoformat(key + "-01"); n = 0
+    while d.strftime("%Y-%m") == key:
+        if d.weekday() < 5 and d.isoformat() not in _PH: n += 1
+        d += _dtm.timedelta(days=1)
+    return n
 def w2r_est(c):
     f = F[c]; tot = G[c]["rost"][-1] + FIXED; allowed_tot = f["allow"]["2026-11"] + FIXED
     return round(f["w2r"][4] * tot / allowed_tot, 1), tot, allowed_tot
@@ -250,25 +272,25 @@ def month_daily(c):
     return chk, mtd, done, ahead, svg, base
 
 
-OPEN_DAYS = 21  # weekdays in November 2026
+OPEN_DAYS = _open_days(MKEY)  # weekdays less Victorian public holidays in the tracked month
 def month_dollars(c):
     D = DL.SM if c == "South Morang" else DL.CB; f = F[c]
     oct_h = sum(h for d, h, b in D if d.startswith("2026-10"))
     rate = f["wages"][3] / oct_h
-    done = [(d, h) for d, h, b in D if d >= "2026-11-01" and b]
+    done = [(d, h) for d, h, b in D if d.startswith(MKEY) and b]
     used = sum(h for _, h in done); nd = len(done); left = OPEN_DAYS - nd
-    pace = used / nd
-    fw, fi = f["wages"][4], f["inc"][4]
+    pace = used / nd if nd else 0
+    fw, fi = f["wages"][MI], f["inc"][MI]
     heading = pace * OPEN_DAYS * rate
     allow_h = fw / rate
-    land = (allow_h - used) / left
+    land = (allow_h - used) / left if left else 0
     return dict(rate=rate, oct_h=oct_h, used=used, nd=nd, left=left, pace=pace, fw=fw, fi=fi, heading=heading,
                 over=heading - fw, allow_h=allow_h, land=land, cut=pace - land, w2r_f=100*fw/fi, w2r_h=100*heading/fi)
 
 def tile_line():
     a = month_dollars("South Morang"); b = month_dollars("Craigieburn")
     k = lambda x: "on track" if abs(x) < 500 else f"{'+' if x>=0 else '−'}${abs(x)/1000:.0f}k"
-    return f"Nov forecast: SM {k(a['over'])} · CB {k(b['over'])}"
+    return f"{MON} forecast: SM {k(a['over'])} · CB {k(b['over'])}"
 
 def this_month(c):
     m = month_dollars(c)
@@ -290,16 +312,16 @@ def this_month(c):
             + (f'Now {m["pace"]:.0f} a day. About {m["cut"]/7.6:.0f} fewer shifts a day for the {m["left"]} days left.' if m["cut"] > 2 else f'Now {m["pace"]:.0f} a day. Hold it for the {m["left"]} days left.')
             + '</i></div>')
     body = (days + grid + land
-            + more("To land on forecast", f'We are rostering {m["pace"]:.0f} staff hours a day so far this month. To finish November on forecast, the {m["left"]} days left need {m["land"]:.0f} hours a day' + (f': {m["cut"]:.0f} fewer hours each day, about {m["cut"]/7.6:.0f} fewer educator shifts a day.' if m["cut"] > 2 else '.'))
-            + flag(f"if we keep rostering like this, November wages finish about {k(m['over'])} over forecast." if on else ("Close to forecast." if m["over"] > 0 else "On or under forecast."), on)
-            + (sowhat(f"cut about {m['cut']:.0f} hours a day to finish November on forecast.",
-                      f"bring the roster down by about {m['cut']:.0f} hours a day (about {m['cut']/7.6:.0f} shifts) for the rest of November, or it finishes about {k(m['over'])} over forecast.") if on else
-               sowhat("no change needed.", f"no change needed. Holding the roster at about {m['land']:.0f} hours a day keeps November on forecast.")))
-    return trend("This month: November", ("On track" if abs(m['over'])<500 else f"{'+' if m['over']>=0 else '−'}{k(abs(m['over']))} on forecast"), over_col, body, "",
+            + more("To land on forecast", f'We are rostering {m["pace"]:.0f} staff hours a day so far this month. To finish {MONTH} on forecast, the {m["left"]} days left need {m["land"]:.0f} hours a day' + (f': {m["cut"]:.0f} fewer hours each day, about {m["cut"]/7.6:.0f} fewer educator shifts a day.' if m["cut"] > 2 else '.'))
+            + flag(f"if we keep rostering like this, {MONTH} wages finish about {k(m['over'])} over forecast." if on else ("Close to forecast." if m["over"] > 0 else "On or under forecast."), on)
+            + (sowhat(f"cut about {m['cut']:.0f} hours a day to finish {MONTH} on forecast.",
+                      f"bring the roster down by about {m['cut']:.0f} hours a day (about {m['cut']/7.6:.0f} shifts) for the rest of {MONTH}, or it finishes about {k(m['over'])} over forecast.") if on else
+               sowhat("no change needed.", f"no change needed. Holding the roster at about {m['land']:.0f} hours a day keeps {MONTH} on forecast.")))
+    return trend(f"This month: {MONTH}", ("On track" if abs(m['over'])<500 else f"{'+' if m['over']>=0 else '−'}{k(abs(m['over']))} on forecast"), over_col, body, "",
                  how([("Cost of an hour", f"October's wages {k(F[c]['wages'][3])} ÷ October's rostered hours {m['oct_h']:,.0f} = <b>${m['rate']:.0f}</b> (all staff, on-costs, fixed roles and accruals in)"),
                       ("Hours so far", f"{m['used']:,.0f} rostered hrs over {m['nd']} open days = {m['pace']:.0f} a day"),
                       ("Heading for", f"{m['pace']:.0f} × {OPEN_DAYS} open days × ${m['rate']:.0f} = <b>{k(m['heading'])}</b>"),
-                      ("Forecast", f"November wages {k(m['fw'])}, income {k(m['fi'])}, from the " + MODEL_TAG),
+                      ("Forecast", f"{MONTH} wages {k(m['fw'])}, income {k(m['fi'])}, from the " + FIN_TAG),
                       ("To land on forecast", f"{k(m['fw'])} ÷ ${m['rate']:.0f} = {m['allow_h']:,.0f} hrs for the month; less {m['used']:,.0f} used = {m['allow_h']-m['used']:,.0f} ÷ {m['left']} days = <b>{m['land']:.0f} a day</b>"),
                       ("Income", "held at the forecast; bookings are tracking October. Becomes booked fees to date once the daily fees feed is in")],
                      "Heading for is ±5%: the cost of an hour moves with leave and accruals. Days ahead repeat this month's pace until the roster is entered. A flag for checking, not a hard limit."))

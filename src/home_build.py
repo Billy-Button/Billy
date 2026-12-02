@@ -3,7 +3,7 @@ Replaces the home tiles with Yesterday, Enquiries, Pipeline, Occupancy, Wages an
 import sys, re, json, datetime as dt, pathlib
 from collections import defaultdict
 SRC = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(SRC)); sys.path.insert(0, str(SRC/'kpi'))
-import pipe as P, enrolled as EN, pending_followup as PFm
+import wages_build as WB, pipe as P, enrolled as EN, pending_followup as PFm
 FEED = json.load(open(SRC/'kpi/model_feed.json'))
 built = open(sys.argv[1]).read()
 CSS = re.search(r'<style[^>]*>(.*?)</style>', built, re.S).group(1)
@@ -282,8 +282,13 @@ def wages_detail(k, name, places):
         trs += (f'<tr><td>{m2:%b %y}{flag}</td><td>{r["hpc"]:.2f}</td><td>${r["cph"]:.0f}</td><td>${r["rpd"]:.0f}</td>'
                 f'<td><b>{r["w2r"]:.1f}%</b></td><td class="{"pos" if okr else "neg"}">{r["band"][1]:.2f}</td></tr>')
     notes = "".join(f'<li><span class="mk-fl">!</span> <b>{dt.date.fromisoformat(m+"-01"):%b %y}</b>: {t}</li>' for (c, m), t in OUTLIER.items() if c == name)
-    wp = FEED["centres"][name]["wage_plan_forecast"]["wage_to_revenue_pct"]
-    fwd = "".join(f'<td>{v:.0f}%</td>' for v in wp); fh = "".join(f'<th>{mm}</th>' for mm in FEED["months"][:len(wp)])
+    FF = WB._FIN["centres"][name]; fm = WB._FIN["months"][4:]
+    _fw = FF["wages"][4:]; _fi = FF["income"][4:]
+    def _ft(a, z):
+        return (f'<table class="mk-t mk-src"><tr><th></th>' + "".join(f'<th>{mm}</th>' for mm in fm[a:z]) + '</tr>'
+                f'<tr><td>Wages</td>' + "".join(f'<td>${w/1000:.0f}k</td>' for w in _fw[a:z]) + '</tr>'
+                f'<tr><td>W2R</td>' + "".join(f'<td><b>{100*w/i:.0f}%</b></td>' for w, i in zip(_fw[a:z], _fi[a:z])) + '</tr></table>')
+    ftab = _ft(0, 4) + _ft(4, 8)
     bands = " · ".join(f'{lab} → {h:.2f}' for _, h, lab in BANDS[name])
     return (f'<div class="mk-c {k}">'
             f'<div class="mk-sublbl">Wage to revenue by month</div>{w2r_svg(R)}'
@@ -292,9 +297,9 @@ def wages_detail(k, name, places):
             f'<p class="mk-status" style="margin-top:8px">{story}</p>'
             + (f'<ul class="mk-ul">{notes}</ul>' if notes else "") +
             f'<p class="mk-foot">Hrs = paid hours per booked child · $/hr = cost per paid hour · Rev/day = revenue per booked child-day. Band = the proposed paid-hours standard for that month’s occupancy (green if hours were at or under it): {bands}. Not yet adopted by the Panel.</p>'
-            f'<div class="mk-sublbl">Model months ahead</div>'
-            f'<table class="mk-t mk-src"><tr>{fh}</tr><tr>{fwd}</tr></table>'
-            f'<p class="mk-foot">Wage to revenue in the Financial Model {FEED["version"]} wage plan.</p>'
+            f'<div class="mk-sublbl">Finance team forecast, Nov to Jun</div>'
+            f'{ftab}'
+            f'<p class="mk-foot">{WB.FIN_TAG}: prepared by Aman and Mani with Robyn (email 1 Dec 26, 6:42 pm, FY26-27 basis sheet). Wages net of grant paid ÷ total income. Draft, for Robyn’s sign-off.</p>'
             f'<div class="mk-sublbl">How these are measured</div><p class="mk-foot">'
             f'<b>Wages</b>: Xero HR service fee + agency − grant paid − grant income (the Panel report definition). <b>Revenue</b>: Xero fee revenue. '
             f'<b>Paid hours</b>: Owna sign-in hours less unpaid breaks, plus paid leave, whole pay run. <b>Booked child-days</b>: Owna bookings incl. casuals, open days only (Mon–Fri less Victorian public holidays). '
@@ -308,14 +313,18 @@ def wages_card():
         items = CEN if scope == "both" else [c for c in CEN if c[0] == scope]
         inner = ""
         for k, name, _ in items:
-            w = WG[k]; wp = FEED["centres"][name]["wage_plan_forecast"]["wage_to_revenue_pct"]; ok = w["hrs"] <= w["band"][0] + 0.005
+            w = WG[k]; ok = w["hrs"] <= w["band"][0] + 0.005; md = WB.month_dollars(name)
+            kk = lambda x: f"${x/1000:.0f}k"; ov = md["over"]
+            mline = (f'<div class="mk-status"><b>{WB.MONTH} so far</b> ({md["nd"]} of {WB.OPEN_DAYS} open days): rostering {md["pace"]:.0f} hrs a day, heading for <b>{kk(md["heading"])}</b> '
+                     f'against the finance team’s {kk(md["fw"])} — <b style="color:{"#a33a2a" if ov > 500 else "#6E8B57"}">{("+" if ov >= 0 else "−") + kk(abs(ov))}</b>. '
+                     + (f'To land on forecast: {md["land"]:.0f} hrs a day for the {md["left"]} days left.' if md["left"] else "") + '</div>') if md["nd"] else ""
             icon = "✅" if w["oct"] <= 55 else "⚠️" if w["oct"] <= 60 else "⛔"
             inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}{icon} October <b>{w["oct"]}%</b> against 55%. '
                       f'Paid hours {w["hrs"]:.2f} per child, {"on track" if ok else "off track"} for the {w["band"][1]} band ({w["band"][0]:.2f}). '
-                      f'Model: Nov {wp[0]:.0f}%, Dec {wp[1]:.0f}%.</div></div>')
+                      f'Finance team forecast: {WB.MON} {WB.F[name]["w2r"][WB.MI]:.0f}%.</div>{mline}</div>')
         body += f'<div class="mk-c {scope}">{inner}</div>'
     ex = "".join(wages_detail(k, name, pl_) for k, name, pl_ in CEN)
-    return card("Wages", "Last full month · provisional", body + '<p class="mk-tag">Hours bands proposed, not yet adopted. Actual vs model first checkable when November closes.</p>', expand=ex)
+    return card("Wages", "Last full month · provisional", body + '<p class="mk-tag">Hours bands proposed, not yet adopted. This month = Owna roster hours × October’s Xero cost per hour, against the finance team’s forecast (1 Dec draft).</p>', expand=ex)
 # ---------- funding
 def fund_card():
     fl = FEED["funding"]; cl = FEED["caae_line"]["monthly"]["forecast"]["cumulative_principal"]
