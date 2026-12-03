@@ -144,6 +144,8 @@ def occ_card():
 # ---------- pipeline
 def wk_tot(c, k, monday, j=0): return sum(ev(c, [monday + dt.timedelta(i)], k, j) for i in range(7))
 LASTMON = DAY - dt.timedelta(DAY.weekday() + 7)
+THISMON = LASTMON + dt.timedelta(7)
+SOFAR = f"{THISMON:%a} {THISMON.day}–{DAY:%a} {DAY.day} {DAY:%b}" if DAY > THISMON else f"{THISMON:%a} {THISMON.day} {THISMON:%b}"
 ROWS = [("enq", "Enquiries", 0), ("ts", "Tours booked", 0), ("pe", "Pending (forms in)", 0), ("st", "Started (spots)", 0), ("lo", "Left (spots)", 0)]
 def word(v, avg, lower=False):
     if avg == 0: return "steady", "lvl"
@@ -190,16 +192,22 @@ def wseries(c, code, j=0, n=13):
     v = [wk_tot(c, code, w, j) for w in weeks]
     roll = [sum(v[i - 11:i + 1]) / 12 for i in range(11, len(v))]
     return weeks[11:], v[11:], roll
-def wsvg(c, code, j=0, H=110, col=EARTH, lower=False, labels=True, W=340):
+def wsvg(c, code, j=0, H=110, col=EARTH, lower=False, labels=True, W=340, cur=False):
     weeks, v, roll = wseries(c, code, j)
     L, R, T, B = 4, 4, (14 if labels else 3), (16 if labels else 2)
-    hi = max(max(v), max(roll), 1) * 1.15; n = len(v); bw = (W - L - R) / n
+    cv = wk_tot(c, code, THISMON, j) if cur else None
+    hi = max(max(v), max(roll), cv or 0, 1) * 1.15; n = len(v); bw = (W - L - R) / (n + (1 if cur else 0))
     Y = lambda x: T + (H - T - B) * (1 - x / hi)
     g = ""
     for i, x in enumerate(v):
         last = i == n - 1
         g += f'<rect x="{L+i*bw+bw*.15:.1f}" y="{Y(x):.1f}" width="{bw*.7:.1f}" height="{(H-B)-Y(x):.1f}" rx="2" fill="{col}" opacity="{1 if last else .55}"/>'
         if x and labels: g += f'<text x="{L+i*bw+bw/2:.1f}" y="{Y(x)-3:.1f}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity="{1 if last else .6}" font-weight="{800 if last else 500}">{x:g}</text>'
+    if cur:
+        x0 = L + n * bw + bw * .15
+        g += f'<rect x="{x0:.1f}" y="{Y(cv):.1f}" width="{bw*.7:.1f}" height="{max((H-B)-Y(cv),0):.1f}" rx="2" fill="{col}" fill-opacity=".18" stroke="{col}" stroke-width="1.2" stroke-dasharray="2.5 2"/>'
+        if labels: g += f'<text x="{L+n*bw+bw/2:.1f}" y="{Y(cv)-3:.1f}" font-size="8.5" text-anchor="middle" fill="{col}" font-weight="800">{cv:g}</text>'
+        if labels: g += f'<text x="{L+n*bw+bw/2:.1f}" y="{H-3}" font-size="8" text-anchor="middle" fill="{col}" font-weight="700">now</text>'
     d = " ".join(f"{'M' if i==0 else 'L'}{L+i*bw+bw/2:.1f},{Y(r):.1f}" for i, r in enumerate(roll))
     g += f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.6" stroke-dasharray="3 2.5" opacity=".75"/>'
     if labels:
@@ -230,12 +238,12 @@ def src_svg(c):
 def enq_card():
     body = ""; ex_parts = []
     for k, name, _ in CEN:
-        svg, last, avg, avg_prev = wsvg(name, "enq")
+        svg, last, avg, avg_prev = wsvg(name, "enq", cur=True)
         w, cls = word(last, avg)
         ssvg, oth, all3 = src_svg(name)
         trend = "rising" if avg > avg_prev * 1.03 else "falling" if avg < avg_prev * 0.97 else "flat"
-        body += (f'<div class="mk-c {k}"><div class="mk-status">Enquiries <b>{w}</b>: {last:g} last week against {avg:.1f} a week (12-week average, {trend}).</div>{svg}'
-                 f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Enquiries a week</span><span><i class="dash"></i>12-week average</span></div>'
+        body += (f'<div class="mk-c {k}"><div class="mk-status">Enquiries <b>{w}</b>: {last:g} last week against {avg:.1f} a week (12-week average, {trend}). This week so far ({SOFAR}): <b>{wk_tot(name, "enq", THISMON):g}</b>.</div>{svg}'
+                 f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Enquiries a week</span><span><i class="dash"></i>12-week average</span><span><i style="background:{EARTH};opacity:.25"></i>This week so far</span></div>'
                  '</div>')
         ex_parts.append(f'<div class="mk-c {k}"><div class="mk-sublbl">How families made contact, by month</div>{ssvg}'
                  f'<p class="mk-foot">As recorded in LineLeader: contact type only, not the marketing source. Other or not recorded: {oth} of {all3} in the last three months. Recording discipline and source detail: for Judi Carr to review. *Month to date.</p></div>')
