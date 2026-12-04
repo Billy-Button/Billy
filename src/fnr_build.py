@@ -123,51 +123,51 @@ def centre(idx, name, places, rows):
 # ============================================================
 # WEEK'S FIGURES — the only part that changes each issue
 # ============================================================
-ISSUE = "2.4"
-WEEK_LABEL = "6 Nov 26"                 # Friday that closes the week
-SNAPSHOT = "Sat 7 Nov 26, 3:06 am AEDT"  # dashboard build the figures come from
-FORECAST_WINDOW = "weeks of 3 Aug to 26 Oct"
-LASTWEEK_ASOF = "Fri 30 Oct"
+ISSUE = "2.5"
+WEEK_LABEL = "4 Dec 26"                 # Friday that closes the week
+SNAPSHOT = "Sat 5 Dec 26, 3:10 am AEDT"  # dashboard build the figures come from
+FORECAST_WINDOW = "weeks of 31 Aug to 23 Nov"
+LASTWEEK_ASOF = "Fri 27 Nov"
 
 # bar(this, last, forecast, target, higher_is_better, unit, forecast_label, target_label, last_label)
 DATA = {
  "South Morang": {"places": 108, "rows": [
   ("sec", "Base case", "end Feb 27"),
-  ("bar", "Occupancy", "incl. casual days", "80%", "433 spots · 9 casual", (80.2, 79.4, 78.2, 85, True, "%", "78%", "85%", "79%")),
-  ("q", "− Leaving for school", "gone by end Jan", 33, "−102 spots",
-      [("Nov", 1, 1), ("Dec", 3, 9), ("Jan–Feb", 1, 5), ("No date", 28, 87)],
-      "28 have no finish date in Owna", True),
-  ("q", "+ Enrolled, not started", "in Owna, start date ahead", 5, "+10 spots",
-      [("Nov", 2, 3), ("Dec", 1, 2), ("Jan", 1, 2), ("Feb+", 1, 3)], "2 pulled through this week", False),
-  ("q", "+ Pending", "Owna form in, not pulled through", 1, "+2 spots asked",
-      [("Past start", 0, 0), ("Nov–Dec", 0, 0), ("Jan–Feb", 1, 2), ("Later / none", 0, 0)],
-      "+1 form in, 2 pulled through · 1 more gone quiet", False),
-  ("bar", "= Base case, end Feb 27", "if nothing else changes", "63%", "341 spots", (63.1, None, 78.2, 85, True, "%", "78%", "85%", "")),
+  ("bar", "Occupancy", "incl. casual days", "78%", "420 spots · 4 casual", (77.8, 78.3, 79.0, 85, True, "%", "79%", "85%", "78%")),
+  ("q", "− Leaving for school", "gone by end Jan", 33, "−98 spots",
+      [("Dec", 8, 20), ("Jan", 5, 16), ("Feb", 1, 5), ("No date", 19, 57)],
+      "19 have no finish date in Owna", True),
+  ("q", "+ Enrolled, not started", "in Owna, start date ahead", 4, "+11 spots",
+      [("Dec", 1, 2), ("Jan", 2, 6), ("Feb", 1, 3), ("Mar+", 0, 0)], "0 pulled in · 1 started this week", False),
+  ("q", "+ Pending", "Owna form in, not pulled through", 4, "+8 spots asked",
+      [("Past start", 0, 0), ("Dec", 0, 0), ("Jan–Feb", 2, 6), ("Later / none", 2, 2)],
+      "Last week 4 · 0 forms in, 0 pulled through", False),
+  ("bar", "= Base case, end Feb 27", "if nothing else changes", "58%", "314 spots", (58.2, None, 79.0, 85, True, "%", "79%", "85%", "")),
   ("sec", "Performance", "this week"),
-  ("bar", "New enquiries", "families", "4", "last week 4", (4, 4, 4.3, 7, True, "", "4.3", "7", "4")),
-  ("bar", "Tours completed", "families", "1", "last week 4", (1, 4, 4.2, 5.5, True, "", "4.2", "5–6", "4")),
-  ("bar", "Enrolment complete", "pulled into Owna · $50 charged", "2", "last week 2", (2, 2, 1.2, 2.5, True, "", "1.2", "2–3", "2")),
-  ("bar", "Started", "spots a week · first day in the week", "0", "no starts", (0, 0, 3.0, 7, True, "", "3.0", "7", "0")),
-  ("bar", "Lost spots", "spots a week · not school leavers", "7", "2 children", (7, 3, 2.4, 2.1, False, "", "2.4", "2.1", "3")),
+  ("bar", "New enquiries", "families", "3", "last week 4", (3, 4, 4.7, 7, True, "", "4.7", "7", "4")),
+  ("bar", "Tours completed", "families", "5", "last week 0", (5, 0, 2.3, 5.5, True, "", "2.3", "5–6", "0")),
+  ("bar", "Enrolment complete", "pulled into Owna · $50 charged", "0", "last week 1", (0, 1, 1.2, 2.5, True, "", "1.2", "2–3", "1")),
+  ("bar", "Started", "spots a week · first day in the week", "3", "1 child started", (3, 0, 2.2, 7, True, "", "2.2", "7", "0")),
+  ("bar", "Lost spots", "spots a week · not school leavers", "4", "2 children", (4, 0, 2.2, 2.1, False, "", "2.2", "2.1", "0")),
  ]},
  "Craigieburn": {"places": 174, "rows": [
   ("sec", "Base case", "end Feb 27"),
-  ("bar", "Occupancy", "incl. casual days", "36%", "309 spots · 8 casual", (35.5, 35.1, 33.9, 70, True, "%", "34%", "70%", "35%")),
-  ("q", "− Leaving for school", "gone by end Jan", 22, "−79 spots",
-      [("Nov", 1, 5), ("Dec", 0, 0), ("Jan–Feb", 0, 0), ("No date", 21, 74)],
-      "21 have no finish date in Owna", True),
-  ("q", "+ Enrolled, not started", "in Owna, start date ahead", 5, "+7 spots",
-      [("Nov", 2, 1), ("Dec", 1, 2), ("Jan", 0, 0), ("Feb+", 2, 4)], "3 started this week", False),
-  ("q", "+ Pending", "Owna form in, not pulled through", 13, "+28 spots asked",
-      [("Past start", 2, 1), ("Nov–Dec", 3, 8), ("Jan–Feb", 6, 17), ("Later / none", 2, 2)],
-      "+2 forms in, 0 pulled · 9 more gone quiet, not counted", False),
-  ("bar", "= Base case, end Feb 27", "if nothing else changes", "30%", "265 spots", (30.5, None, 33.9, 70, True, "%", "34%", "70%", "")),
+  ("bar", "Occupancy", "incl. casual days", "36%", "312 spots · 15 casual", (35.9, 36.6, 34.5, 70, True, "%", "35%", "70%", "37%")),
+  ("q", "− Leaving for school", "gone by end Jan", 21, "−77 spots",
+      [("Dec", 5, 17), ("Jan", 1, 3), ("Feb", 1, 5), ("No date", 14, 52)],
+      "14 have no finish date in Owna", True),
+  ("q", "+ Enrolled, not started", "in Owna, start date ahead", 5, "+16 spots",
+      [("Dec", 0, 0), ("Jan", 2, 10), ("Feb", 3, 6), ("Mar+", 0, 0)], "4 pulled in · 2 started this week", False),
+  ("q", "+ Pending", "Owna form in, not pulled through", 22, "+35 spots asked",
+      [("Past start", 7, 8), ("Dec", 0, 0), ("Jan–Feb", 10, 24), ("Later / none", 5, 3)],
+      "Last week 23 · 1 form in, 4 pulled through", False),
+  ("bar", "= Base case, end Feb 27", "if nothing else changes", "28%", "240 spots", (27.6, None, 34.5, 70, True, "%", "35%", "70%", "")),
   ("sec", "Performance", "this week"),
-  ("bar", "New enquiries", "families", "5", "last week 5", (5, 5, 7.7, 35, True, "", "7.7", "35", "5")),
-  ("bar", "Tours completed", "families", "5", "last week 4", (5, 4, 5.8, 23, True, "", "5.8", "23", "4")),
-  ("bar", "Enrolment complete", "pulled into Owna · $50 charged", "0", "last week 6", (0, 6, 2.2, 11, True, "", "2.2", "11", "6")),
-  ("bar", "Started", "spots a week · first day in the week", "11", "3 children started", (11, 0, 4.4, 33, True, "", "4.4", "33", "0")),
-  ("bar", "Lost spots", "spots a week · not school leavers", "0", "none", (0, 4, 3.8, 2.1, False, "", "3.8", "2.1", "4")),
+  ("bar", "New enquiries", "families", "22", "last week 5", (22, 5, 7.3, 35, True, "", "7.3", "35", "5")),
+  ("bar", "Tours completed", "families", "7", "last week 0", (7, 0, 4.2, 23, True, "", "4.2", "23", "0")),
+  ("bar", "Enrolment complete", "pulled into Owna · $50 charged", "4", "last week 0", (4, 0, 2.2, 11, True, "", "2.2", "11", "0")),
+  ("bar", "Started", "spots a week · first day in the week", "6", "2 children started", (6, 0, 4.4, 33, True, "", "4.4", "33", "0")),
+  ("bar", "Lost spots", "spots a week · not school leavers", "3", "1 child", (3, 6, 2.2, 2.1, False, "", "2.2", "2.1", "6")),
  ]},
 }
 # ============================================================
