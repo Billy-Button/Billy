@@ -14,6 +14,7 @@ Definitions (back-tested 13 Nov 26: the five days of the week ending 6 Nov sum t
 - Tours follow the dashboard's Tours card rule: Tours Scheduled = families booking a tour, Tours Completed = families whose tour ran (view tour_giver); a family counts once in a Saturday-to-Friday week; tours ticked off after the fact (status runs) are left out of both.
 - Added 12 Dec 26 for the home Pipeline card: daily kind ls = school leavers by Owna finish date (finish_kind school_leaver; Left, kind lo, is withdrawals only and never includes them); monthly kinds ls, xd (extra days), fd (fewer days), op (opening permanent spots) and cl (closing permanent spots) from owna_spot_movement, where opening + started + extra days − left − fewer days − school leavers = closing. Day changes exist by month only.
 - Added 12 Dec 26, who left and why (home Pipeline card, More): daily kinds lr:<room>, lt:<time enrolled> and ly:<withdrawn reason in LineLeader for the family> for Owna withdrawals of the last 120 days (n = spots, x = children). No names; school leavers are not in it.
+- Added 12 Dec 26 (restructure): daily and monthly kind o1 = families whose first orientation was completed (LineLeader task outcome, by the day it took place; the handover from enrolments to the centre); monthly cs = casual spots a week and ct = closing spots with casuals (owna_spot_movement); period 'now' rows: o1b = first orientations booked ahead, wp = applications pending today (families, spots asked) from pipeline_committed.
 - Month = complete months only; dashed line = average of the last three.
 - Charts: a bar above max(3 x median, median + 4) runs off the top with its number; the average still counts it. Week x-axis = Friday date under each bar, month beneath.
 - First contact in 1 hour = share of the period's enquiries contacted by a person within 60 work minutes (FAST), uncontacted count as misses; target 80%; forecast = pooled share over the window. Work hours 8:30am–5:30pm Mon–Fri (assumption, to review); constants OPEN/CLOSE/CLOSED/FAST in pipeline_build.py.
@@ -44,7 +45,8 @@ wd as (select p.centre_key, p.finish_date d, coalesce(p.room_label,'room not rec
 wx as (select centre_key, d, 'lr:'||room k, sum(sp)::numeric n, count(*)::numeric x from wd group by 1,2,3
   union all select centre_key, d, 'lt:'||ten, sum(sp)::numeric, count(*)::numeric from wd group by 1,2,3
   union all select centre_key, d, 'ly:'||why, sum(sp)::numeric, count(*)::numeric from wd group by 1,2,3),
-u as (select centre_key,d,k,n,x from wx union all select centre_key,d,k,n,x from enq union all select centre_key,d,k,n,x from j union all select centre_key,d,k,n,x from pe union all select centre_key,d,k,n,x from ec union all select centre_key,d,k,n,x from st union all select centre_key,d,k,n,x from lo union all select centre_key,d,k,n,x from sl),
+or1 as (select centre_key, (occurred_at at time zone 'Australia/Melbourne')::date d, 'o1' k, count(distinct family_key)::numeric n, 0::numeric x from semantic_v2.current_touchpoint where touchpoint_kind='task' and outcome_label='first orientation completed' and centre_key is not null group by 1,2),
+u as (select centre_key,d,k,n,x from or1 union all select centre_key,d,k,n,x from wx union all select centre_key,d,k,n,x from enq union all select centre_key,d,k,n,x from j union all select centre_key,d,k,n,x from pe union all select centre_key,d,k,n,x from ec union all select centre_key,d,k,n,x from st union all select centre_key,d,k,n,x from lo union all select centre_key,d,k,n,x from sl),
 mm as (select 'enq' k, centre_key, month m, enquiries::numeric v, 0::numeric x from semantic_v2.enquiry_month where not bulk_import and month>='2025-12'
 union all select 'ts', centre_key, month, families_tour_booked::numeric, 0 from semantic_v2.tour_month where month>='2025-12'
 union all select 'tc', centre_key, month, tours_completed::numeric, 0 from semantic_v2.tour_month where month>='2025-12'
@@ -57,7 +59,12 @@ union all select 'ls', centre_key, month, graduation_spots::numeric, graduation_
 union all select 'xd', centre_key, month, extra_days_spots::numeric, extra_days_children::numeric from semantic_v2.owna_spot_movement where month>='2025-12'
 union all select 'fd', centre_key, month, fewer_days_spots::numeric, fewer_days_children::numeric from semantic_v2.owna_spot_movement where month>='2025-12'
 union all select 'op', centre_key, month, opening_spots::numeric, 0 from semantic_v2.owna_spot_movement where month>='2025-12'
-union all select 'cl', centre_key, month, closing_permanent_spots::numeric, 0 from semantic_v2.owna_spot_movement where month>='2025-12')
+union all select 'cl', centre_key, month, closing_permanent_spots::numeric, 0 from semantic_v2.owna_spot_movement where month>='2025-12'
+union all select 'cs', centre_key, month, casual_spots::numeric, casual_child_days::numeric from semantic_v2.owna_spot_movement where month>='2025-12'
+union all select 'ct', centre_key, month, closing_spots::numeric, 0 from semantic_v2.owna_spot_movement where month>='2025-12'
+union all select 'o1', centre_key, to_char(occurred_at at time zone 'Australia/Melbourne','YYYY-MM'), count(distinct family_key)::numeric, 0 from semantic_v2.current_touchpoint where touchpoint_kind='task' and outcome_label='first orientation completed' and centre_key is not null and occurred_at>=timestamptz '2025-12-01 00:00+11' group by 2,3
+union all select 'o1b', centre_key, 'now', count(distinct family_key)::numeric, 0 from semantic_v2.current_touchpoint where touchpoint_kind='task' and type_label='first orientation' and outcome_label is null and centre_key is not null and occurred_at>=now() group by 2
+union all select 'wp', centre_key, 'now', sum(families-pulled)::numeric, sum(days_requested-days_booked)::numeric from semantic_v2.pipeline_committed group by 2)
 select 'D' g, u.centre_key c, u.d::text p, u.k, u.n, u.x from u where u.d between date '2026-04-01' and (now() at time zone 'Australia/Melbourne')::date - 1 and u.centre_key is not null
 union all select 'M', mm.centre_key, mm.m, mm.k, mm.v, mm.x from mm where mm.centre_key is not null
 order by 1,2,3,4
