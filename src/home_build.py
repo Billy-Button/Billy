@@ -146,7 +146,8 @@ def wk_tot(c, k, monday, j=0): return sum(ev(c, [monday + dt.timedelta(i)], k, j
 LASTMON = DAY - dt.timedelta(DAY.weekday() + 7)
 THISMON = LASTMON + dt.timedelta(7)
 SOFAR = f"{THISMON:%a} {THISMON.day}–{DAY:%a} {DAY.day} {DAY:%b}" if DAY > THISMON else f"{THISMON:%a} {THISMON.day} {THISMON:%b}"
-ROWS = [("enq", "Enquiries", 0), ("ts", "Tours booked", 0), ("pe", "Pending (forms in)", 0), ("st", "Started (spots)", 0), ("lo", "Left (spots)", 0)]
+ROWS = [("enq", "Enquiries", 0), ("tc", "Tours completed", 0), ("pe", "Pending (forms in)", 0), ("st", "Started (spots)", 0), ("lo", "Left (spots)", 0), ("ls", "Left for school (spots)", 0)]
+MSP = {(c, p_, k): (n, x) for c, p_, k, n, x in P.M}
 def word(v, avg, lower=False):
     if avg == 0: return "steady", "lvl"
     r = v / avg
@@ -162,22 +163,30 @@ def pipe_card():
             rows = ""; key = None
             for code, lab, j in ROWS:
                 v = wk_tot(name, code, LASTMON, j); prior = [wk_tot(name, code, LASTMON - dt.timedelta(7 * i), j) for i in range(1, 13)]
-                avg = sum(prior) / 12; w, cls = word(v, avg, code == "lo")
+                avg = sum(prior) / 12; w, cls = word(v, avg, code in ("lo", "ls"))
                 if code == "pe": key = (w, v, avg)
                 if code == "enq": continue
-                sp = wsvg(name, code, j, H=40, col=(SAGE if code != "lo" else "#a33a2a"), labels=False, W=160)[0]
-                rows += f'<tr><td>{lab}<div class="mk-spark">{sp}</div></td><td><b>{v:g}</b></td><td>{avg:.1f}</td><td class="mk-tr {cls}">{("▼" if cls=="up" else "▲" if cls=="dn" else "●") if code=="lo" else ("▲" if cls=="up" else "▼" if cls=="dn" else "●")}</td></tr>'
+                sp = wsvg(name, code, j, H=40, col=(SAGE if code not in ("lo", "ls") else "#a33a2a"), labels=False, W=160)[0]
+                rows += f'<tr><td>{lab}<div class="mk-spark">{sp}</div></td><td><b>{v:g}</b></td><td>{avg:.1f}</td><td class="mk-tr {cls}">{("▼" if cls=="up" else "▲" if cls=="dn" else "●") if code in ("lo", "ls") else ("▲" if cls=="up" else "▼" if cls=="dn" else "●")}</td></tr>'
             nv = netseries(name)[1]
-            n12 = (sum(wk_tot(name, "st", LASTMON - dt.timedelta(7 * i)) - wk_tot(name, "lo", LASTMON - dt.timedelta(7 * i)) for i in range(1, 13))) / 12
-            ncls = "up" if nv[-1] > n12 + 0.5 else "dn" if nv[-1] < n12 - 0.5 else "lvl"
             sgn = lambda x, f="g": ("+" if x > 0 else "−" if x < 0 else "") + format(abs(x), f)
+            n12 = sum(netseries(name)[1][:-1]) / 12
+            a_st, a_lo, a_ls = (wk_tot(name, kk, LASTMON) for kk in ("st", "lo", "ls"))
+            wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
+            ls13 = sum(wk_tot(name, "ls", w_) for w_ in wk13); lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13)
+            lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
+            wkend = LASTMON + dt.timedelta(6)
+            maths = (f'<p class="mk-foot"><b>The maths, week to {wkend.day} {wkend:%b}:</b> +{a_st:g} started − {a_lo:g} left − {a_ls:g} left for school = <b>{sgn(a_st - a_lo - a_ls)} spots</b>. '
+                     f'<b>School leavers:</b> {ls13:g} spots ({lsk13:g} child{"" if lsk13 == 1 else "ren"}) have gone in the 13 weeks shown'
+                     + (f', and a further {lsnow:g} spots ({lsknow:g} child{"" if lsknow == 1 else "ren"}) this week so far' if lsnow else '')
+                     + '. They are counted on their Owna finish date and are separate from Left, which is other families leaving. '
+                     'Days added or dropped by existing children are recorded by month, not by week: see “Spots in and out, by month” under More, where every line adds up.</p>')
+            ncls = "up" if nv[-1] > n12 + 0.5 else "dn" if nv[-1] < n12 - 0.5 else "lvl"
             rows += f'<tr><td>Net movement (spots)<div class="mk-spark">{netsvg(name)}</div></td><td><b>{sgn(nv[-1])}</b></td><td>{sgn(n12, ".1f")}</td><td class="mk-tr {ncls}">{"▲" if ncls=="up" else "▼" if ncls=="dn" else "●"}</td></tr>'
             w, v, avg = key
             inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}Pending <b>{w}</b>: {v:g} form{'' if v==1 else 's'} in last week against {avg:.1f} a week (12-week average).</div>'
                       + (f'<table class="mk-t"><tr><th>Week to {(LASTMON+dt.timedelta(6)).day} {(LASTMON+dt.timedelta(6)):%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>'
-                         '<p class="mk-foot"><b>Net movement</b> = Started less Left, in spots a week: green above the line is a week the centre grew, red below is a week it shrank. '
-                         '<b>Left includes children leaving for school</b>, so expect red weeks through December and January. '
-                         'Existing children adding or dropping days are not counted, so Net will not exactly match the change in booked spots.</p>' if scope != "both" else "") + '</div>')
+                         + maths if scope != "both" else "") + '</div>')
         body += f'<div class="mk-c {scope}">{inner}</div>'
     FJ = json.load(open(SRC / "kpi/funnel.json"))
     ex = ""
@@ -191,7 +200,20 @@ def pipe_card():
         ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">What each month\'s enquiries became</div>'
                f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Form</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
                f'<p class="mk-foot">Follows each month\'s enquiring families through to enrolment (LineLeader, Dashboard {FJ["snap"][:10]}). Conv = enrolled ÷ enquiries. *Under 8 weeks old and still converting, so no rate yet.</p></div>')
-    return card("Pipeline", "13 weeks · dashed line is the 12-week average", body, expand=ex)
+    ex2 = ""
+    for k, name, _ in CEN:
+        ms = sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "cl"})[-6:]
+        g = lambda m, kk: MSP.get((name, m, kk), (0, 0))[0] or 0
+        tr = ""
+        for m in ms:
+            mo = dt.date.fromisoformat(m + "-01"); cur = m == f"{DAY:%Y-%m}"
+            z = lambda v, sg: "–" if not v else f"{sg}{v:g}"
+            tr += (f'<tr><td>{mo:%b}{"*" if cur else ""}</td><td>{g(m,"op"):g}</td><td>{z(g(m,"st"),"+")}</td><td>{z(g(m,"xd"),"+")}</td><td>{z(g(m,"lo"),"−")}</td><td>{z(g(m,"fd"),"−")}</td><td>{z(g(m,"ls"),"−")}</td>'
+                   f'<td><b>{g(m,"cl"):g}</b></td></tr>')
+        ex2 += (f'<div class="mk-c {k}"><div class="mk-sublbl">Spots in and out, by month</div>'
+                f'<table class="mk-t mk-src mk-io"><tr><th>Month</th><th>Open</th><th>New</th><th>Days+</th><th>Left</th><th>Days−</th><th>School</th><th>Close</th></tr>{tr}</table>'
+                f'<p class="mk-foot">Permanent booked spots a week, from Owna. <b>Open</b> + <b>New</b> children starting + <b>Days+</b> added by existing children − <b>Left</b> − <b>Days−</b> dropped by existing children − <b>School</b> leavers = <b>Close</b>. Casual days are not in it. *Month so far.</p></div>')
+    return card("Pipeline", "13 weeks · dashed line is the 12-week average", body, expand=ex2 + ex)
 
 # ---------- weekly bars with 12-week rolling line
 def wseries(c, code, j=0, n=13):
@@ -202,11 +224,11 @@ def wseries(c, code, j=0, n=13):
     return weeks[11:], v[11:], roll
 def netseries(c, n=13):
     weeks = [LASTMON - dt.timedelta(7 * i) for i in range(n + 11)][::-1]
-    v = [wk_tot(c, "st", w) - wk_tot(c, "lo", w) for w in weeks]
+    v = [wk_tot(c, "st", w) - wk_tot(c, "lo", w) - wk_tot(c, "ls", w) for w in weeks]
     roll = [sum(v[i - 11:i + 1]) / 12 for i in range(11, len(v))]
     return weeks[11:], v[11:], roll
 def netsvg(c, H=46, W=160):
-    """Started less Left, spots a week: green bars above the zero line, red below; dashed = 12-week average."""
+    """Started less Left less Left for school, spots a week: green bars above the zero line, red below; dashed = 12-week average."""
     weeks, v, roll = netseries(c)
     L, R, T, B = 4, 4, 3, 3
     hi = max(max(v), max(roll), 1) * 1.15; lo = min(min(v), min(roll), -1) * 1.15; n = len(v); bw = (W - L - R) / n
