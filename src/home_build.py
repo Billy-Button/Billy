@@ -167,6 +167,11 @@ def pipe_card():
                 if code == "enq": continue
                 sp = wsvg(name, code, j, H=40, col=(SAGE if code != "lo" else "#a33a2a"), labels=False, W=160)[0]
                 rows += f'<tr><td>{lab}<div class="mk-spark">{sp}</div></td><td><b>{v:g}</b></td><td>{avg:.1f}</td><td class="mk-tr {cls}">{("▼" if cls=="up" else "▲" if cls=="dn" else "●") if code=="lo" else ("▲" if cls=="up" else "▼" if cls=="dn" else "●")}</td></tr>'
+            nv = netseries(name)[1]
+            n12 = (sum(wk_tot(name, "st", LASTMON - dt.timedelta(7 * i)) - wk_tot(name, "lo", LASTMON - dt.timedelta(7 * i)) for i in range(1, 13))) / 12
+            ncls = "up" if nv[-1] > n12 + 0.5 else "dn" if nv[-1] < n12 - 0.5 else "lvl"
+            sgn = lambda x, f="g": ("+" if x > 0 else "−" if x < 0 else "") + format(abs(x), f)
+            rows += f'<tr><td>Net movement (spots)<div class="mk-spark">{netsvg(name)}</div></td><td><b>{sgn(nv[-1])}</b></td><td>{sgn(n12, ".1f")}</td><td class="mk-tr {ncls}">{"▲" if ncls=="up" else "▼" if ncls=="dn" else "●"}</td></tr>'
             w, v, avg = key
             inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}Pending <b>{w}</b>: {v:g} form{'' if v==1 else 's'} in last week against {avg:.1f} a week (12-week average).</div>'
                       + (f'<table class="mk-t"><tr><th>Week to {(LASTMON+dt.timedelta(6)).day} {(LASTMON+dt.timedelta(6)):%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>' if scope != "both" else "") + '</div>')
@@ -192,6 +197,25 @@ def wseries(c, code, j=0, n=13):
     v = [wk_tot(c, code, w, j) for w in weeks]
     roll = [sum(v[i - 11:i + 1]) / 12 for i in range(11, len(v))]
     return weeks[11:], v[11:], roll
+def netseries(c, n=13):
+    weeks = [LASTMON - dt.timedelta(7 * i) for i in range(n + 11)][::-1]
+    v = [wk_tot(c, "st", w) - wk_tot(c, "lo", w) for w in weeks]
+    roll = [sum(v[i - 11:i + 1]) / 12 for i in range(11, len(v))]
+    return weeks[11:], v[11:], roll
+def netsvg(c, H=46, W=160):
+    """Started less Left, spots a week: green bars above the zero line, red below; dashed = 12-week average."""
+    weeks, v, roll = netseries(c)
+    L, R, T, B = 4, 4, 3, 3
+    hi = max(max(v), max(roll), 1) * 1.15; lo = min(min(v), min(roll), -1) * 1.15; n = len(v); bw = (W - L - R) / n
+    Y = lambda x: T + (H - T - B) * (hi - x) / (hi - lo)
+    g = f'<line x1="{L}" y1="{Y(0):.1f}" x2="{W-R}" y2="{Y(0):.1f}" stroke="{INK}" stroke-width=".8" opacity=".45"/>'
+    for i, x in enumerate(v):
+        if not x: continue
+        y0, y1 = sorted((Y(x), Y(0)))
+        g += f'<rect x="{L+i*bw+bw*.15:.1f}" y="{y0:.1f}" width="{bw*.7:.1f}" height="{max(y1-y0,1):.1f}" rx="2" fill="{SAGE if x > 0 else "#a33a2a"}" opacity="{1 if i == n-1 else .55}"/>'
+    d = " ".join(f"{'M' if i==0 else 'L'}{L+i*bw+bw/2:.1f},{Y(r):.1f}" for i, r in enumerate(roll))
+    g += f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="3 2.5" opacity=".75"/>'
+    return f'<svg viewBox="0 0 {W} {H}" class="mk-svg" role="img" aria-label="Net movement in spots a week, last 13 weeks">{g}</svg>'
 def wsvg(c, code, j=0, H=110, col=EARTH, lower=False, labels=True, W=340, cur=False):
     weeks, v, roll = wseries(c, code, j)
     L, R, T, B = 4, 4, (14 if labels else 3), (16 if labels else 2)
