@@ -179,6 +179,7 @@ def prow(lab, v, line, avg, lower=False, signed=False, col=None):
         arr = ("▼" if cls == "up" else "▲" if cls == "dn" else "●") if lower else ("▲" if cls == "up" else "▼" if cls == "dn" else "●")
     f = sgn if signed else (lambda x, ff="g": format(x, ff))
     return f'<tr><td>{lab}<div class="mk-spark">{spark(v, line, None if signed else col)}</div></td><td><b>{f(last)}</b></td><td>{f(avg, ".1f")}</td><td class="mk-tr {cls}">{arr}</td></tr>'
+def notes(items): return '<details class="mk-notes"><summary>See notes</summary><ul class="mk-ul">' + ''.join(f'<li>{i}</li>' for i in items) + '</ul></details>'
 def kids(n): return f'{n:g} child{"" if n == 1 else "ren"}'
 def pipe_week(name):
     rows = ""; S = {}
@@ -191,10 +192,11 @@ def pipe_week(name):
     wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
     lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
     we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
-    foot = (f'<p class="mk-foot"><b>The maths, week to {we.day} {we:%b}:</b> +{st:g} started − {lo:g} left − {ls:g} left for school = <b>{sgn(st - lo - ls)} spots</b>. '
-            f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk13)}) have gone in the 13 weeks shown'
-            + (f', and a further {lsnow:g} spots ({kids(lsknow)}) this week so far' if lsnow else '')
-            + '. They are counted on their Owna finish date and are separate from Left, which is other families leaving. Each row shows the last week and the 12 weeks before it; Avg and the dashed line are the 12-week average.</p>')
+    foot = notes([f'<b>The maths, week to {we.day} {we:%b}:</b> +{st:g} started − {lo:g} left − {ls:g} left for school = <b>{sgn(st - lo - ls)} spots</b>.',
+                  f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk13)}) have gone in the 13 weeks shown' + (f', and a further {lsnow:g} spots ({kids(lsknow)}) this week so far.' if lsnow else '.'),
+                  'School leavers are counted on their Owna finish date and are separate from Left, which is other families leaving.',
+                  'Days added or dropped are recorded by month only, so they are not in the weekly Net.',
+                  'Each row shows the last week and the 12 weeks before it. Avg and the dashed line are the 12-week average.'])
     return f'<table class="mk-t"><tr><th>Week to {we.day} {we:%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
 def pipe_month(name):
     cur = f"{DAY:%Y-%m}"
@@ -212,10 +214,12 @@ def pipe_month(name):
     lsk = sum(g(x, "ls", 1) for x in ms)
     lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02")); summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
     opened = 'The centre opened during these 12 months, so the first months are the opening intake and lift the averages. ' if g(ms[0], "op") == 0 else ''
-    foot = (f'<p class="mk-foot"><b>The maths, {mo:%B}:</b> +{g(m,"st"):g} started − {g(m,"lo"):g} left − {g(m,"ls"):g} left for school {"+" if dv[-1] >= 0 else "−"} {abs(dv[-1]):g} days ({g(m,"xd"):g} added, {g(m,"fd"):g} dropped) = <b>{sgn(nv[-1])} spots</b>: '
-            f'the permanent book went from {g(m,"op"):g} to {g(m,"cl"):g} spots a week. '
-            f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk)}) over the 12 months{summer}. {opened}'
-            f'{m0:%b %y} to {mo:%b %y}, complete months; Avg and the dashed line are the 12-month average. Tours were not recorded in LineLeader before February 2026.</p>')
+    foot = notes([f'<b>The maths, {mo:%B}:</b> +{g(m,"st"):g} started − {g(m,"lo"):g} left − {g(m,"ls"):g} left for school {"+" if dv[-1] >= 0 else "−"} {abs(dv[-1]):g} days ({g(m,"xd"):g} added, {g(m,"fd"):g} dropped) = <b>{sgn(nv[-1])} spots</b>.',
+                  f'The permanent book went from {g(m,"op"):g} to {g(m,"cl"):g} spots a week.',
+                  f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk)}) over the 12 months{summer}.']
+                 + ([opened.strip()] if opened else [])
+                 + [f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.',
+                    'Tours were not recorded in LineLeader before February 2026.'])
     return f'<table class="mk-t"><tr><th>{mo:%B %y}</th><th>Month</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
 PT_JS = "var r=this.closest('.mk-row'),t=this;r.querySelectorAll('.mk-pt button').forEach(function(b){b.classList.toggle('on',b===t)});r.querySelectorAll('.mk-pv').forEach(function(p){p.hidden=p.getAttribute('data-v')!==t.getAttribute('data-v')})"
 def pipe_card():
@@ -455,7 +459,7 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-notes{margin:10px 0 2px} .mk-notes summary{cursor:pointer;font-weight:800;font-size:13px;color:#A45823;padding:6px 0} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
