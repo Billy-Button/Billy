@@ -13,7 +13,7 @@ css = report_html.split("<style>")[1].split("</style>")[0]
 legend = report_html.split('<div class="legend">')[1].split("</div>")[0]
 foot = report_html.split('<details class="foot">')[1].split("</details>")[0]
 
-ISSUED = "Thu 12 Nov 26"   # when the current issue went live (set by the Saturday run)
+ISSUED = "Sat 12 Dec 26"   # when the current issue went live (set by the Saturday run)
 
 shell_css = """
 .app { max-width:430px; margin:0 auto; min-height:100dvh; display:flex; flex-direction:column; }
