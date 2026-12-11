@@ -157,9 +157,10 @@ def word(v, avg, lower=False):
 RED = "#a33a2a"
 PROWS = [("tc", "Toured", False), ("pe", "Forms in", False), ("st", "Started (spots)", False), ("lo", "Left (spots)", True), ("ls", "Left for school (spots)", True)]
 def sgn(x, f="g"): return ("+" if x > 0.0001 else "−" if x < -0.0001 else "") + format(abs(x), f)
-def spark(v, line, col, W=160, H=40):
+def spark(v, line, col, labs=None, W=160, H=40):
     """Bars for a list of values (last one solid) with a dashed average line; goes below zero when any value does."""
-    L, R, T, B = 4, 4, 3, 3; n = len(v); bw = (W - L - R) / n
+    if labs: H += 11
+    L, R, T, B = 4, 4, 3, (14 if labs else 3); n = len(v); bw = (W - L - R) / n
     hi = max(max(v), max(line), 1) * 1.15; lo = min(min(v), min(line), 0) * 1.15
     if lo < 0: lo = min(lo, -1)
     Y = lambda x: T + (H - T - B) * (hi - x) / (hi - lo)
@@ -170,25 +171,31 @@ def spark(v, line, col, W=160, H=40):
         g += f'<rect x="{L+i*bw+bw*.15:.1f}" y="{y0:.1f}" width="{bw*.7:.1f}" height="{max(y1-y0,1):.1f}" rx="2" fill="{col if col else (SAGE if x > 0 else RED)}" opacity="{1 if i == n-1 else .55}"/>'
     d = " ".join(f"{'M' if i==0 else 'L'}{L+i*bw+bw/2:.1f},{Y(r):.1f}" for i, r in enumerate(line))
     g += f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.4" stroke-dasharray="3 2.5" opacity=".75"/>'
+    if labs:
+        for i, anc in ((0, "start"), (n // 2, "middle"), (n - 1, "end")):
+            x = L if i == 0 else W - R if i == n - 1 else L + i * bw + bw / 2
+            g += f'<text x="{x:.1f}" y="{H-2}" font-size="8.5" text-anchor="{anc}" fill="{INK}" opacity="{.9 if i == n-1 else .55}" font-weight="{700 if i == n-1 else 500}">{labs[i]}</text>'
     return f'<svg viewBox="0 0 {W} {H}" class="mk-svg">{g}</svg>'
-def prow(lab, v, line, avg, lower=False, signed=False, col=None):
+def prow(lab, v, line, avg, lower=False, signed=False, col=None, labs=None):
     last = v[-1]
     if signed: cls = "up" if last > avg + 0.5 else "dn" if last < avg - 0.5 else "lvl"; arr = "▲" if cls == "up" else "▼" if cls == "dn" else "●"
     else:
         _, cls = word(last, avg, lower)
         arr = ("▼" if cls == "up" else "▲" if cls == "dn" else "●") if lower else ("▲" if cls == "up" else "▼" if cls == "dn" else "●")
     f = sgn if signed else (lambda x, ff="g": format(x, ff))
-    return f'<tr><td>{lab}<div class="mk-spark">{spark(v, line, None if signed else col)}</div></td><td><b>{f(last)}</b></td><td>{f(avg, ".1f")}</td><td class="mk-tr {cls}">{arr}</td></tr>'
-def notes(items): return '<details class="mk-notes"><summary>See notes</summary><ul class="mk-ul">' + ''.join(f'<li>{i}</li>' for i in items) + '</ul></details>'
+    return f'<tr><td>{lab}<div class="mk-spark">{spark(v, line, None if signed else col, labs)}</div></td><td><b>{f(last)}</b></td><td>{f(avg, ".1f")}</td><td class="mk-tr {cls}">{arr}</td></tr>'
+def notes(items, title="See notes"): return f'<details class="mk-notes"><summary>{title}</summary><ul class="mk-ul">' + ''.join(f'<li>{i}</li>' for i in items) + '</ul></details>'
+def trend(v, avg): return "better than" if v > avg + 0.5 else "worse than" if v < avg - 0.5 else "in line with"
 def kids(n): return f'{n:g} child{"" if n == 1 else "ren"}'
 def pipe_week(name):
     rows = ""; S = {}
     for code, lab, lower in PROWS:
-        _, v, roll = wseries(name, code); S[code] = v
-        rows += prow(lab, v, roll, sum(v[:-1]) / 12, lower, col=RED if lower else SAGE)
+        wks, v, roll = wseries(name, code); S[code] = v
+        labs = [f"{(w_ + dt.timedelta(6)).day} {(w_ + dt.timedelta(6)):%b}" for w_ in wks]
+        rows += prow(lab, v, roll, sum(v[:-1]) / 12, lower, col=RED if lower else SAGE, labs=labs)
     rows += '<tr><td>Days added less dropped (spots)<div class="mk-none">Owna records these by month only: see By month</div></td><td><b>–</b></td><td>–</td><td></td></tr>'
     _, nv, nroll = netseries(name)
-    rows += prow("Net movement (spots)", nv, nroll, sum(nv[:-1]) / 12, signed=True)
+    rows += prow("Net movement (spots)", nv, nroll, sum(nv[:-1]) / 12, signed=True, labs=labs)
     wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
     lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
     we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
@@ -197,19 +204,22 @@ def pipe_week(name):
                   'School leavers are counted on their Owna finish date and are separate from Left, which is other families leaving.',
                   'Days added or dropped are recorded by month only, so they are not in the weekly Net.',
                   'Each row shows the last week and the 12 weeks before it. Avg and the dashed line are the 12-week average.'])
-    return f'<table class="mk-t"><tr><th>Week to {we.day} {we:%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
+    n12 = sum(nv[:-1]) / 12
+    head = f'Net movement: <b>{sgn(nv[-1])} spots</b> last week, {trend(nv[-1], n12)} the 12-week average of {sgn(n12, ".1f")} a week.'
+    return head, f'<table class="mk-t"><tr><th>Week to {we.day} {we:%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
 def pipe_month(name):
     cur = f"{DAY:%Y-%m}"
     ms = sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "cl" and p_ < cur})[-12:]
     g = lambda m, kk, j=0: MSP.get((name, m, kk), (0, 0))[j] or 0
     rows = ""; S = {}
+    labs = [f"{dt.date.fromisoformat(x + '-01'):%b %y}" for x in ms]
     for code, lab, lower in PROWS:
         v = [g(m, code) for m in ms]; S[code] = v; avg = sum(v) / len(v)
-        rows += prow(lab, v, [avg] * len(v), avg, lower, col=RED if lower else SAGE)
+        rows += prow(lab, v, [avg] * len(v), avg, lower, col=RED if lower else SAGE, labs=labs)
     dv = [g(m, "xd") - g(m, "fd") for m in ms]; davg = sum(dv) / len(dv)
-    rows += prow("Days added less dropped (spots)", dv, [davg] * len(dv), davg, signed=True)
+    rows += prow("Days added less dropped (spots)", dv, [davg] * len(dv), davg, signed=True, labs=labs)
     nv = [g(m, "st") - g(m, "lo") - g(m, "ls") + g(m, "xd") - g(m, "fd") for m in ms]; navg = sum(nv) / len(nv)
-    rows += prow("Net movement (spots)", nv, [navg] * len(nv), navg, signed=True)
+    rows += prow("Net movement (spots)", nv, [navg] * len(nv), navg, signed=True, labs=labs)
     m = ms[-1]; mo = dt.date.fromisoformat(m + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01")
     lsk = sum(g(x, "ls", 1) for x in ms)
     lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02")); summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
@@ -220,15 +230,36 @@ def pipe_month(name):
                  + ([opened.strip()] if opened else [])
                  + [f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.',
                     'Tours were not recorded in LineLeader before February 2026.'])
-    return f'<table class="mk-t"><tr><th>{mo:%B %y}</th><th>Month</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
+    head = f'Net movement: <b>{sgn(nv[-1])} spots</b> in {mo:%B}, {trend(nv[-1], navg)} the 12-month average of {sgn(navg, ".1f")} a month.'
+    return head, f'<table class="mk-t"><tr><th>{mo:%B %y}</th><th>Month</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
+def who_left(name):
+    """Non-school leavers of the 13 weeks shown: rooms, time enrolled and recorded reason. Counts only, no names."""
+    d0 = LASTMON - dt.timedelta(7 * 12); d1 = LASTMON + dt.timedelta(6)
+    def grp(prefix):
+        o = defaultdict(lambda: [0.0, 0.0])
+        for (c, d, k), v in list(EV.items()):
+            if c == name and k.startswith(prefix) and d0 <= d <= d1: o[k[len(prefix):]][0] += v[0]; o[k[len(prefix):]][1] += v[1]
+        return sorted(o.items(), key=lambda kv: -kv[1][1])
+    rooms, ten, why = grp("lr:"), grp("lt:"), grp("ly:")
+    n = sum(v[1] for _, v in rooms); sp = sum(v[0] for _, v in rooms)
+    if not n: return notes([f'No children left in the 13 weeks to {d1.day} {d1:%b}, other than for school.'], "Who left and why")
+    lst = lambda g, f=str: " · ".join(f"{f(k)} {v[1]:g}" for k, v in g)
+    rec = [(k, v) for k, v in why if k not in ("not recorded", "unknown")]; nrec = sum(v[1] for _, v in rec)
+    order = {"under 6 months": 0, "6 to 12 months": 1, "over a year": 2, "start date not recorded": 3}
+    ten = sorted(ten, key=lambda kv: order.get(kv[0], 9))
+    return notes([f'<b>{kids(n)}, {sp:g} spots</b> left in the 13 weeks to {d1.day} {d1:%b}, not counting school leavers.',
+                  f'<b>Rooms:</b> {lst(rooms, lambda k: k.title())}.',
+                  f'<b>Time with us:</b> {lst(ten, lambda k: k.capitalize())}.',
+                  f'<b>Why:</b> a reason is recorded for <b>{nrec:g} of {n:g}</b>' + (f': {lst(rec, lambda k: k.capitalize())}.' if rec else '.'),
+                  'Reasons are LineLeader’s withdrawn reason for the family, where the office entered one. Owna holds no reason.'], "Who left and why")
 PT_JS = "var r=this.closest('.mk-row'),t=this;r.querySelectorAll('.mk-pt button').forEach(function(b){b.classList.toggle('on',b===t)});r.querySelectorAll('.mk-pv').forEach(function(p){p.hidden=p.getAttribute('data-v')!==t.getAttribute('data-v')})"
 def pipe_card():
     body = ""
     for k, name, _ in CEN:
-        v = wk_tot(name, "pe", LASTMON); avg = sum(wk_tot(name, "pe", LASTMON - dt.timedelta(7 * i)) for i in range(1, 13)) / 12; w, _c = word(v, avg)
-        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">Forms in <b>{w}</b>: {v:g} last week against {avg:.1f} a week (12-week average).</div>'
+        hw, tw = pipe_week(name); hm, tm = pipe_month(name)
+        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status mk-pv" data-v="w">{hw}</div><div class="mk-status mk-pv" data-v="m" hidden>{hm}</div>'
                  f'<div class="mk-pt" role="tablist" aria-label="Period"><button type="button" class="on" data-v="w" onclick="{PT_JS}">By week</button><button type="button" data-v="m" onclick="{PT_JS}">By month</button></div>'
-                 f'<div class="mk-pv" data-v="w">{pipe_week(name)}</div><div class="mk-pv" data-v="m" hidden>{pipe_month(name)}</div></div></div>')
+                 f'<div class="mk-pv" data-v="w">{tw}</div><div class="mk-pv" data-v="m" hidden>{tm}</div>{who_left(name)}</div></div>')
     FJ = json.load(open(SRC / "kpi/funnel.json"))
     ex = ""
     for k, name, _ in CEN:

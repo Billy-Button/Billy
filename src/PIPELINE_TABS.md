@@ -13,6 +13,7 @@ Definitions (back-tested 13 Nov 26: the five days of the week ending 6 Nov sum t
 - A week runs Saturday to Friday (weekend enquiries count in the week that follows them). Week = 13 complete Sat–Fri weeks built from the daily events; dashed line = their average = the forecast; green line = target (TGT_W / TGT_M in pipeline_build.py).
 - Tours follow the dashboard's Tours card rule: Tours Scheduled = families booking a tour, Tours Completed = families whose tour ran (view tour_giver); a family counts once in a Saturday-to-Friday week; tours ticked off after the fact (status runs) are left out of both.
 - Added 12 Dec 26 for the home Pipeline card: daily kind ls = school leavers by Owna finish date (finish_kind school_leaver; Left, kind lo, is withdrawals only and never includes them); monthly kinds ls, xd (extra days), fd (fewer days), op (opening permanent spots) and cl (closing permanent spots) from owna_spot_movement, where opening + started + extra days − left − fewer days − school leavers = closing. Day changes exist by month only.
+- Added 12 Dec 26, who left and why (home Pipeline card, More): daily kinds lr:<room>, lt:<time enrolled> and ly:<withdrawn reason in LineLeader for the family> for Owna withdrawals of the last 120 days (n = spots, x = children). No names; school leavers are not in it.
 - Month = complete months only; dashed line = average of the last three.
 - Charts: a bar above max(3 x median, median + 4) runs off the top with its number; the average still counts it. Week x-axis = Friday date under each bar, month beneath.
 - First contact in 1 hour = share of the period's enquiries contacted by a person within 60 work minutes (FAST), uncontacted count as misses; target 80%; forecast = pooled share over the window. Work hours 8:30am–5:30pm Mon–Fri (assumption, to review); constants OPEN/CLOSE/CLOSED/FAST in pipeline_build.py.
@@ -35,7 +36,15 @@ ec as (select centre_key, added_on d, 'ec' k, count(*)::numeric n, 0::numeric x 
 st as (select centre_key, active_from d, 'st' k, sum(booked_days_per_week)::numeric n, count(*)::numeric x from semantic_v2.owna_child_place where not finish_before_start group by 1,2),
 lo as (select centre_key, finish_date d, 'lo' k, sum(booked_days_per_week)::numeric n, count(*)::numeric x from semantic_v2.owna_child_place where finish_kind='withdrawal' group by 1,2),
 sl as (select centre_key, finish_date d, 'ls' k, sum(booked_days_per_week)::numeric n, count(*)::numeric x from semantic_v2.owna_child_place where finish_kind='school_leaver' group by 1,2),
-u as (select centre_key,d,k,n,x from enq union all select centre_key,d,k,n,x from j union all select centre_key,d,k,n,x from pe union all select centre_key,d,k,n,x from ec union all select centre_key,d,k,n,x from st union all select centre_key,d,k,n,x from lo union all select centre_key,d,k,n,x from sl),
+wr as (select c.family_key, max(nullif(trim(sr.safe_attributes->'status_details'->>'withdrawn_reason'),'')) why from semantic_v2.current_source_record sr join semantic_v2.current_entity c on c.entity_key=sr.entity_key and c.entity_type='child' where sr.source_type='children' group by 1),
+wd as (select p.centre_key, p.finish_date d, coalesce(p.room_label,'room not recorded') room, p.booked_days_per_week sp,
+  case when p.active_from is null then 'start date not recorded' when p.finish_date - p.active_from < 183 then 'under 6 months' when p.finish_date - p.active_from < 365 then '6 to 12 months' else 'over a year' end ten,
+  coalesce(wr.why,'not recorded') why
+  from semantic_v2.owna_child_place p left join wr on wr.family_key=p.family_key where p.finish_kind='withdrawal' and p.finish_date >= (now() at time zone 'Australia/Melbourne')::date - 120),
+wx as (select centre_key, d, 'lr:'||room k, sum(sp)::numeric n, count(*)::numeric x from wd group by 1,2,3
+  union all select centre_key, d, 'lt:'||ten, sum(sp)::numeric, count(*)::numeric from wd group by 1,2,3
+  union all select centre_key, d, 'ly:'||why, sum(sp)::numeric, count(*)::numeric from wd group by 1,2,3),
+u as (select centre_key,d,k,n,x from wx union all select centre_key,d,k,n,x from enq union all select centre_key,d,k,n,x from j union all select centre_key,d,k,n,x from pe union all select centre_key,d,k,n,x from ec union all select centre_key,d,k,n,x from st union all select centre_key,d,k,n,x from lo union all select centre_key,d,k,n,x from sl),
 mm as (select 'enq' k, centre_key, month m, enquiries::numeric v, 0::numeric x from semantic_v2.enquiry_month where not bulk_import and month>='2025-12'
 union all select 'ts', centre_key, month, families_tour_booked::numeric, 0 from semantic_v2.tour_month where month>='2025-12'
 union all select 'tc', centre_key, month, tours_completed::numeric, 0 from semantic_v2.tour_month where month>='2025-12'
