@@ -89,14 +89,14 @@ NEW = {
    c10=("Time to first contact","median · enquiry to first human contact","2.8<small>days</small>","2 of 4 contacted<br>last week 9.7 h",(-0.683,-0.37,0,1,True,"","1 hr","10 min","9.7 h")),
    ts=("Tours Scheduled","families · LineLeader","4","last week 3",(4,3,3.8,5.5,True,"","3.8","5–6","3")),
    of=("Offered","families · LineLeader","0","last week 3",(0,3,3.2,5.5,True,"","3.2","5–6","3")),
-   pe=("Pending","Owna form in","1","last week 1",(1,1,1.3,2.5,True,"","1.3","2–3","1"))),
+   pe=("Applications","Owna form in","1","last week 1",(1,1,1.3,2.5,True,"","1.3","2–3","1"))),
  "Craigieburn": dict(
    c10=("Time to first contact","median · enquiry to first human contact","&lt;1<small>min</small>","3 of 6 contacted<br>last week 1.5 days",(2.957,-0.583,0,1,True,"","1 hr","10 min","1.5 days")),
    ts=("Tours Scheduled","families · LineLeader","5","last week 6",(5,6,6.1,23,True,"","6.1","23","6")),
    of=("Offered","families · LineLeader","1","last week 5",(1,5,5.1,23,True,"","5.1","23","5")),
-   pe=("Pending","Owna form in","2","last week 3",(2,3,2.5,11,True,"","2.5","11","3"))),
+   pe=("Applications","Owna form in","2","last week 3",(2,3,2.5,11,True,"","2.5","11","3"))),
 }
-RENAME = {"New enquiries":("New Enquiry","families · LineLeader"), "Tours completed":("Tours Completed","families · LineLeader"),
+RENAME = {"New enquiries":("New Enquiry","families · LineLeader"), "Tours completed":("Toured","families · LineLeader"),
           "Enrolment complete":("Enrolment complete","pulled into Owna · $50 charged"), "Started":("Started","spots a week · first day in Owna"),
           "Lost spots":("Lost spots","spots a week · leaving Owna, not school leavers")}
 def _rn(r):
@@ -168,7 +168,7 @@ perf = f'''
   </div>
   <details class="foot"><summary>About this screen</summary>
   <p>Figures from the Billy Button dashboard, built overnight. <b>Yesterday</b> is the last working day. <b>Week</b> and <b>Month</b> are pegged to the last complete week and month. The forecast on every chart is the three-month average; the target is the Target case in the forecast model.</p>
-  <p><i>First contact in 1 hour</i> is the share of new enquiries contacted by a person (a call, email, SMS or task, never LineLeader's automatic reply) within one work hour. Target 80%. <i>Tours Scheduled</i>, <i>Offered</i>: families moved to that LineLeader status. <i>Pending</i>: Owna enrolment forms received. <i>Enrolment complete</i>: children pulled into Owna, where the $50 is charged. <i>Started</i>: booked days a week of children whose first day fell in the period. <i>Lost spots</i>: booked days a week of children who left, school leavers apart.</p>
+  <p><i>First contact in 1 hour</i> is the share of new enquiries contacted by a person (a call, email, SMS or task, never LineLeader's automatic reply) within one work hour. Target 80%. <i>Tours Scheduled</i>, <i>Offered</i>: families moved to that LineLeader status. <i>Applications</i>: Owna enrolment forms received. <i>Enrolment complete</i>: children pulled into Owna, where the $50 is charged. <i>Started</i>: booked days a week of children whose first day fell in the period. <i>Lost spots</i>: booked days a week of children who left, school leavers apart.</p>
   <p class="proxy-note">Wage to revenue is on the Wages screen, which updates each weekday morning.</p></details>
 </section>'''
 

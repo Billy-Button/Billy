@@ -42,8 +42,8 @@ def yd_card():
         wk = sum(v['wk'] for v in vals); enq = sum(v['enq'] for v in vals); ts = sum(v['ts'] for v in vals); tc = sum(v['tc'] for v in vals)
         split = "" if scope != "both" else f' <span class="mk-sub">(SM {Yd["sm"]["net"]:+g}, CB {Yd["cb"]["net"]:+g})</span>'
         rows = (f'<tr><td>{'✅' if enq else '◦'} New enquiries</td><td>{enq:g}</td><td></td></tr>'
-                f'<tr><td>{'✅' if tc else '◦'} Tours completed</td><td>{tc:g}</td><td></td></tr>'
-                f'<tr><td>{'✅' if pe_s else '◦'} New pending <small>forms in</small></td><td>{pe_f:g}</td><td class="{"pos" if pe_s else ""}">{("+%g" % pe_s) if pe_s else "0"}</td></tr>'
+                f'<tr><td>{'✅' if tc else '◦'} Toured</td><td>{tc:g}</td><td></td></tr>'
+                f'<tr><td>{'✅' if pe_s else '◦'} Applications <small>Owna form in</small></td><td>{pe_f:g}</td><td class="{"pos" if pe_s else ""}">{("+%g" % pe_s) if pe_s else "0"}</td></tr>'
                 f'<tr><td>{'✅' if st_s else '◦'} Pending → enrolled <small>started</small></td><td>{st_c:g}</td><td class="{"pos" if st_s else ""}">{("+%g" % st_s) if st_s else "0"}</td></tr>'
                 f'<tr><td>{'⚠️' if lo_s else '◦'} Left</td><td>{lo_c:g}</td><td class="{"neg" if lo_s else ""}">{("−%g" % lo_s) if lo_s else "0"}</td></tr>'
                 f'<tr class="tot"><td>Net for the day{split}</td><td></td><td>{("%+g" % net) if net else "0"}</td></tr>')
@@ -54,8 +54,8 @@ def yd_card():
                 f'<table class="mk-t"><tr><th></th><th>Families</th><th>Spots</th></tr>{rows}</table>'
                 + qn + f'<p class="mk-foot">This week so far: <b>{("%+g" % wk) if wk else "0"} spots</b> · Also: {ts:g} tour{'' if ts==1 else 's'} booked.</p></div>')
     body = "".join(block(k, [Yd[k]], n) for k, n, _ in CEN)
-    LAB = [("enq", "Enquiries", 0, "✅"), ("tc", "Tours completed", 0, "✅"), ("ts", "Tours booked", 0, "✅"), ("of", "Offers made", 0, "✅"),
-           ("pe", "Enrolment forms in", 1, "✅"), ("ec", "Moved into Owna", 0, "✅"), ("st", "Started", 1, "✅"), ("lo", "Left", 1, "⚠️")]
+    LAB = [("enq", "Enquiries", 0, "✅"), ("tc", "Toured", 0, "✅"), ("ts", "Tours booked", 0, "✅"), ("of", "Offers made", 0, "✅"),
+           ("pe", "Applications", 1, "✅"), ("ec", "Moved into Owna", 0, "✅"), ("st", "Started", 1, "✅"), ("lo", "Left", 1, "⚠️")]
     ex = ""
     for k, name, _ in CEN:
         wins, watch = [], []
@@ -155,7 +155,7 @@ def word(v, avg, lower=False):
     if lower: return ("fewer than usual", "up") if dn else ("more than usual", "dn") if up else ("about usual", "lvl")
     return ("building", "up") if up else ("declining", "dn") if dn else ("steady", "lvl")
 RED = "#a33a2a"
-PROWS = [("tc", "Toured", False), ("pe", "Forms in", False), ("st", "Started (spots)", False), ("lo", "Left (spots)", True), ("ls", "Left for school (spots)", True)]
+PROWS = [("tc", "Toured", False), ("pe", "Applications", False), ("st", "Started (spots)", False), ("lo", "Left (spots)", True), ("ls", "Left for school (spots)", True)]
 def sgn(x, f="g"): return ("+" if x > 0.0001 else "−" if x < -0.0001 else "") + format(abs(x), f)
 def spark(v, line, col, labs=None, W=160, H=40):
     """Bars for a list of values (last one solid) with a dashed average line; goes below zero when any value does."""
@@ -270,7 +270,7 @@ def pipe_card():
             pct = f"{100*ec/enq:.0f}%" if enq and not conv else "…"
             tr += f'<tr><td>{mo:%b}{"*" if conv else ""}</td><td>{enq}</td><td>{tou}</td><td>{fp}</td><td>{ec}</td><td>{st}</td><td><b>{pct}</b></td></tr>'
         ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">What each month\'s enquiries became</div>'
-               f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Forms in</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
+               f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Applied</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
                f'<p class="mk-foot">Follows each month\'s enquiring families through to enrolment (LineLeader, Dashboard {FJ["snap"][:10]}). Conv = enrolled ÷ enquiries. *Under 8 weeks old and still converting, so no rate yet.</p></div>')
     return card("Pipeline", "By week or by month · dashed line is the average", body, expand=ex)
 

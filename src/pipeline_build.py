@@ -58,8 +58,8 @@ def waiting(c):
     return len(w), out, len(w) - out
 # ---- Yesterday ----
 ROWS = [("enq", "New Enquiry", "families · LineLeader", True), ("fc", "First contact in 1 hour", "share of enquiries · work hours", False),
-        ("ts", "Tours Scheduled", "families · LineLeader", True), ("tc", "Tours Completed", "families · LineLeader", True),
-        ("of", "Offered", "families · LineLeader", True), ("pe", "Pending", "Owna form in", True),
+        ("ts", "Tours Scheduled", "families · LineLeader", True), ("tc", "Toured", "families · LineLeader", True),
+        ("of", "Offered", "families · LineLeader", True), ("pe", "Applications", "Owna form in", True),
         ("ec", "Enrolment complete", "pulled into Owna · $50 charged", False), ("st", "Started", "spots a week · first day in Owna", False),
         ("lo", "Lost spots", "spots a week · leaving Owna, not school leavers", False)]
 def n0(v): return f"{v:g}"
