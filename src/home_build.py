@@ -174,7 +174,10 @@ def pipe_card():
             rows += f'<tr><td>Net movement (spots)<div class="mk-spark">{netsvg(name)}</div></td><td><b>{sgn(nv[-1])}</b></td><td>{sgn(n12, ".1f")}</td><td class="mk-tr {ncls}">{"▲" if ncls=="up" else "▼" if ncls=="dn" else "●"}</td></tr>'
             w, v, avg = key
             inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}Pending <b>{w}</b>: {v:g} form{'' if v==1 else 's'} in last week against {avg:.1f} a week (12-week average).</div>'
-                      + (f'<table class="mk-t"><tr><th>Week to {(LASTMON+dt.timedelta(6)).day} {(LASTMON+dt.timedelta(6)):%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>' if scope != "both" else "") + '</div>')
+                      + (f'<table class="mk-t"><tr><th>Week to {(LASTMON+dt.timedelta(6)).day} {(LASTMON+dt.timedelta(6)):%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>'
+                         '<p class="mk-foot"><b>Net movement</b> = Started less Left, in spots a week: green above the line is a week the centre grew, red below is a week it shrank. '
+                         '<b>Left includes children leaving for school</b>, so expect red weeks through December and January. '
+                         'Existing children adding or dropping days are not counted, so Net will not exactly match the change in booked spots.</p>' if scope != "both" else "") + '</div>')
         body += f'<div class="mk-c {scope}">{inner}</div>'
     FJ = json.load(open(SRC / "kpi/funnel.json"))
     ex = ""
