@@ -154,40 +154,77 @@ def word(v, avg, lower=False):
     up = r >= 1.15; dn = r <= 0.85
     if lower: return ("fewer than usual", "up") if dn else ("more than usual", "dn") if up else ("about usual", "lvl")
     return ("building", "up") if up else ("declining", "dn") if dn else ("steady", "lvl")
+RED = "#a33a2a"
+PROWS = [("tc", "Toured", False), ("pe", "Forms in", False), ("st", "Started (spots)", False), ("lo", "Left (spots)", True), ("ls", "Left for school (spots)", True)]
+def sgn(x, f="g"): return ("+" if x > 0.0001 else "−" if x < -0.0001 else "") + format(abs(x), f)
+def spark(v, line, col, W=160, H=40):
+    """Bars for a list of values (last one solid) with a dashed average line; goes below zero when any value does."""
+    L, R, T, B = 4, 4, 3, 3; n = len(v); bw = (W - L - R) / n
+    hi = max(max(v), max(line), 1) * 1.15; lo = min(min(v), min(line), 0) * 1.15
+    if lo < 0: lo = min(lo, -1)
+    Y = lambda x: T + (H - T - B) * (hi - x) / (hi - lo)
+    g = f'<line x1="{L}" y1="{Y(0):.1f}" x2="{W-R}" y2="{Y(0):.1f}" stroke="{INK}" stroke-width=".8" opacity=".45"/>' if lo < 0 else ""
+    for i, x in enumerate(v):
+        if not x: continue
+        y0, y1 = sorted((Y(x), Y(0)))
+        g += f'<rect x="{L+i*bw+bw*.15:.1f}" y="{y0:.1f}" width="{bw*.7:.1f}" height="{max(y1-y0,1):.1f}" rx="2" fill="{col if col else (SAGE if x > 0 else RED)}" opacity="{1 if i == n-1 else .55}"/>'
+    d = " ".join(f"{'M' if i==0 else 'L'}{L+i*bw+bw/2:.1f},{Y(r):.1f}" for i, r in enumerate(line))
+    g += f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.4" stroke-dasharray="3 2.5" opacity=".75"/>'
+    return f'<svg viewBox="0 0 {W} {H}" class="mk-svg">{g}</svg>'
+def prow(lab, v, line, avg, lower=False, signed=False, col=None):
+    last = v[-1]
+    if signed: cls = "up" if last > avg + 0.5 else "dn" if last < avg - 0.5 else "lvl"; arr = "▲" if cls == "up" else "▼" if cls == "dn" else "●"
+    else:
+        _, cls = word(last, avg, lower)
+        arr = ("▼" if cls == "up" else "▲" if cls == "dn" else "●") if lower else ("▲" if cls == "up" else "▼" if cls == "dn" else "●")
+    f = sgn if signed else (lambda x, ff="g": format(x, ff))
+    return f'<tr><td>{lab}<div class="mk-spark">{spark(v, line, None if signed else col)}</div></td><td><b>{f(last)}</b></td><td>{f(avg, ".1f")}</td><td class="mk-tr {cls}">{arr}</td></tr>'
+def kids(n): return f'{n:g} child{"" if n == 1 else "ren"}'
+def pipe_week(name):
+    rows = ""; S = {}
+    for code, lab, lower in PROWS:
+        _, v, roll = wseries(name, code); S[code] = v
+        rows += prow(lab, v, roll, sum(v[:-1]) / 12, lower, col=RED if lower else SAGE)
+    rows += '<tr><td>Days added less dropped (spots)<div class="mk-none">Owna records these by month only: see By month</div></td><td><b>–</b></td><td>–</td><td></td></tr>'
+    _, nv, nroll = netseries(name)
+    rows += prow("Net movement (spots)", nv, nroll, sum(nv[:-1]) / 12, signed=True)
+    wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
+    lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
+    we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
+    foot = (f'<p class="mk-foot"><b>The maths, week to {we.day} {we:%b}:</b> +{st:g} started − {lo:g} left − {ls:g} left for school = <b>{sgn(st - lo - ls)} spots</b>. '
+            f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk13)}) have gone in the 13 weeks shown'
+            + (f', and a further {lsnow:g} spots ({kids(lsknow)}) this week so far' if lsnow else '')
+            + '. They are counted on their Owna finish date and are separate from Left, which is other families leaving. Each row shows the last week and the 12 weeks before it; Avg and the dashed line are the 12-week average.</p>')
+    return f'<table class="mk-t"><tr><th>Week to {we.day} {we:%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
+def pipe_month(name):
+    cur = f"{DAY:%Y-%m}"
+    ms = sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "cl" and p_ < cur})[-12:]
+    g = lambda m, kk, j=0: MSP.get((name, m, kk), (0, 0))[j] or 0
+    rows = ""; S = {}
+    for code, lab, lower in PROWS:
+        v = [g(m, code) for m in ms]; S[code] = v; avg = sum(v) / len(v)
+        rows += prow(lab, v, [avg] * len(v), avg, lower, col=RED if lower else SAGE)
+    dv = [g(m, "xd") - g(m, "fd") for m in ms]; davg = sum(dv) / len(dv)
+    rows += prow("Days added less dropped (spots)", dv, [davg] * len(dv), davg, signed=True)
+    nv = [g(m, "st") - g(m, "lo") - g(m, "ls") + g(m, "xd") - g(m, "fd") for m in ms]; navg = sum(nv) / len(nv)
+    rows += prow("Net movement (spots)", nv, [navg] * len(nv), navg, signed=True)
+    m = ms[-1]; mo = dt.date.fromisoformat(m + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01")
+    lsk = sum(g(x, "ls", 1) for x in ms)
+    lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02")); summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
+    opened = 'The centre opened during these 12 months, so the first months are the opening intake and lift the averages. ' if g(ms[0], "op") == 0 else ''
+    foot = (f'<p class="mk-foot"><b>The maths, {mo:%B}:</b> +{g(m,"st"):g} started − {g(m,"lo"):g} left − {g(m,"ls"):g} left for school {"+" if dv[-1] >= 0 else "−"} {abs(dv[-1]):g} days ({g(m,"xd"):g} added, {g(m,"fd"):g} dropped) = <b>{sgn(nv[-1])} spots</b>: '
+            f'the permanent book went from {g(m,"op"):g} to {g(m,"cl"):g} spots a week. '
+            f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk)}) over the 12 months{summer}. {opened}'
+            f'{m0:%b %y} to {mo:%b %y}, complete months; Avg and the dashed line are the 12-month average. Tours were not recorded in LineLeader before February 2026.</p>')
+    return f'<table class="mk-t"><tr><th>{mo:%B %y}</th><th>Month</th><th>Avg</th><th></th></tr>{rows}</table>{foot}'
+PT_JS = "var r=this.closest('.mk-row'),t=this;r.querySelectorAll('.mk-pt button').forEach(function(b){b.classList.toggle('on',b===t)});r.querySelectorAll('.mk-pv').forEach(function(p){p.hidden=p.getAttribute('data-v')!==t.getAttribute('data-v')})"
 def pipe_card():
     body = ""
-    for scope in ("sm", "cb"):
-        items = CEN if scope == "both" else [c for c in CEN if c[0] == scope]
-        inner = ""
-        for k, name, _ in items:
-            rows = ""; key = None
-            for code, lab, j in ROWS:
-                v = wk_tot(name, code, LASTMON, j); prior = [wk_tot(name, code, LASTMON - dt.timedelta(7 * i), j) for i in range(1, 13)]
-                avg = sum(prior) / 12; w, cls = word(v, avg, code in ("lo", "ls"))
-                if code == "pe": key = (w, v, avg)
-                if code == "enq": continue
-                sp = wsvg(name, code, j, H=40, col=(SAGE if code not in ("lo", "ls") else "#a33a2a"), labels=False, W=160)[0]
-                rows += f'<tr><td>{lab}<div class="mk-spark">{sp}</div></td><td><b>{v:g}</b></td><td>{avg:.1f}</td><td class="mk-tr {cls}">{("▼" if cls=="up" else "▲" if cls=="dn" else "●") if code in ("lo", "ls") else ("▲" if cls=="up" else "▼" if cls=="dn" else "●")}</td></tr>'
-            nv = netseries(name)[1]
-            sgn = lambda x, f="g": ("+" if x > 0 else "−" if x < 0 else "") + format(abs(x), f)
-            n12 = sum(netseries(name)[1][:-1]) / 12
-            a_st, a_lo, a_ls = (wk_tot(name, kk, LASTMON) for kk in ("st", "lo", "ls"))
-            wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
-            ls13 = sum(wk_tot(name, "ls", w_) for w_ in wk13); lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13)
-            lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
-            wkend = LASTMON + dt.timedelta(6)
-            maths = (f'<p class="mk-foot"><b>The maths, week to {wkend.day} {wkend:%b}:</b> +{a_st:g} started − {a_lo:g} left − {a_ls:g} left for school = <b>{sgn(a_st - a_lo - a_ls)} spots</b>. '
-                     f'<b>School leavers:</b> {ls13:g} spots ({lsk13:g} child{"" if lsk13 == 1 else "ren"}) have gone in the 13 weeks shown'
-                     + (f', and a further {lsnow:g} spots ({lsknow:g} child{"" if lsknow == 1 else "ren"}) this week so far' if lsnow else '')
-                     + '. They are counted on their Owna finish date and are separate from Left, which is other families leaving. '
-                     'Days added or dropped by existing children are recorded by month, not by week: see “Spots in and out, by month” under More, where every line adds up.</p>')
-            ncls = "up" if nv[-1] > n12 + 0.5 else "dn" if nv[-1] < n12 - 0.5 else "lvl"
-            rows += f'<tr><td>Net movement (spots)<div class="mk-spark">{netsvg(name)}</div></td><td><b>{sgn(nv[-1])}</b></td><td>{sgn(n12, ".1f")}</td><td class="mk-tr {ncls}">{"▲" if ncls=="up" else "▼" if ncls=="dn" else "●"}</td></tr>'
-            w, v, avg = key
-            inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}Pending <b>{w}</b>: {v:g} form{'' if v==1 else 's'} in last week against {avg:.1f} a week (12-week average).</div>'
-                      + (f'<table class="mk-t"><tr><th>Week to {(LASTMON+dt.timedelta(6)).day} {(LASTMON+dt.timedelta(6)):%b}</th><th>Week</th><th>Avg</th><th></th></tr>{rows}</table>'
-                         + maths if scope != "both" else "") + '</div>')
-        body += f'<div class="mk-c {scope}">{inner}</div>'
+    for k, name, _ in CEN:
+        v = wk_tot(name, "pe", LASTMON); avg = sum(wk_tot(name, "pe", LASTMON - dt.timedelta(7 * i)) for i in range(1, 13)) / 12; w, _c = word(v, avg)
+        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">Forms in <b>{w}</b>: {v:g} last week against {avg:.1f} a week (12-week average).</div>'
+                 f'<div class="mk-pt" role="tablist" aria-label="Period"><button type="button" class="on" data-v="w" onclick="{PT_JS}">By week</button><button type="button" data-v="m" onclick="{PT_JS}">By month</button></div>'
+                 f'<div class="mk-pv" data-v="w">{pipe_week(name)}</div><div class="mk-pv" data-v="m" hidden>{pipe_month(name)}</div></div></div>')
     FJ = json.load(open(SRC / "kpi/funnel.json"))
     ex = ""
     for k, name, _ in CEN:
@@ -198,22 +235,9 @@ def pipe_card():
             pct = f"{100*ec/enq:.0f}%" if enq and not conv else "…"
             tr += f'<tr><td>{mo:%b}{"*" if conv else ""}</td><td>{enq}</td><td>{tou}</td><td>{fp}</td><td>{ec}</td><td>{st}</td><td><b>{pct}</b></td></tr>'
         ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">What each month\'s enquiries became</div>'
-               f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Form</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
+               f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Forms in</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
                f'<p class="mk-foot">Follows each month\'s enquiring families through to enrolment (LineLeader, Dashboard {FJ["snap"][:10]}). Conv = enrolled ÷ enquiries. *Under 8 weeks old and still converting, so no rate yet.</p></div>')
-    ex2 = ""
-    for k, name, _ in CEN:
-        ms = sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "cl"})[-6:]
-        g = lambda m, kk: MSP.get((name, m, kk), (0, 0))[0] or 0
-        tr = ""
-        for m in ms:
-            mo = dt.date.fromisoformat(m + "-01"); cur = m == f"{DAY:%Y-%m}"
-            z = lambda v, sg: "–" if not v else f"{sg}{v:g}"
-            tr += (f'<tr><td>{mo:%b}{"*" if cur else ""}</td><td>{g(m,"op"):g}</td><td>{z(g(m,"st"),"+")}</td><td>{z(g(m,"xd"),"+")}</td><td>{z(g(m,"lo"),"−")}</td><td>{z(g(m,"fd"),"−")}</td><td>{z(g(m,"ls"),"−")}</td>'
-                   f'<td><b>{g(m,"cl"):g}</b></td></tr>')
-        ex2 += (f'<div class="mk-c {k}"><div class="mk-sublbl">Spots in and out, by month</div>'
-                f'<table class="mk-t mk-src mk-io"><tr><th>Month</th><th>Open</th><th>New</th><th>Days+</th><th>Left</th><th>Days−</th><th>School</th><th>Close</th></tr>{tr}</table>'
-                f'<p class="mk-foot">Permanent booked spots a week, from Owna. <b>Open</b> + <b>New</b> children starting + <b>Days+</b> added by existing children − <b>Left</b> − <b>Days−</b> dropped by existing children − <b>School</b> leavers = <b>Close</b>. Casual days are not in it. *Month so far.</p></div>')
-    return card("Pipeline", "13 weeks · dashed line is the 12-week average", body, expand=ex2 + ex)
+    return card("Pipeline", "By week or by month · dashed line is the average", body, expand=ex)
 
 # ---------- weekly bars with 12-week rolling line
 def wseries(c, code, j=0, n=13):
@@ -431,7 +455,7 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
