@@ -192,7 +192,7 @@ people = soon("people", "People & rosters", "Who is rostered against who is book
 kpis_old = soon("kpis", "KPIs", "The Turnaround Plan's key measures, one screen, updated as each plan reports.",
             ["Operations, Marketing and Finance plan measures side by side", "Each against its target and the date it is due", "Owner and status, plain words", "Trend since the plan started"])
 
-FU_JS = tr.tr_js + kp.kp_js + wg.wg_js + pl.js + ow.js + """
+FU_JS = """
   function setTb(){ var t = document.querySelector('.scr:not([hidden]) .topbar'); if(t) document.documentElement.style.setProperty('--tb', t.offsetHeight + 'px'); }
   window.addEventListener('resize', setTb); window.addEventListener('hashchange', function(){ setTimeout(setTb, 0); }); setTimeout(setTb, 0);
   var pfTabs = Array.prototype.slice.call(document.querySelectorAll('.toggle.pf button'));
@@ -225,21 +225,14 @@ page = f'''<!DOCTYPE html>
 <body>
 <div class="app">
 {home}
-{report}
-{forecast}
-{perf}
-{tr.section(logo)}
-{cash}
-{people}
-{kp.section(logo)}
-{ow.wages_section(logo, BACK)}
 </div>
 <script>
 (function(){{
-  var scrs = ['home','report','perf','tours','cash','people','kpis','wages','forecast'];
+  var scrs = ['home'];
   var screens = {{'south-morang': document.getElementById('south-morang'), 'craigieburn': document.getElementById('craigieburn')}};
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.toggle:not(.fu):not(.tr):not(.pf):not(.kp):not(.wg) button'));
   function showCentre(id, push){{
+    if(!screens['south-morang']) return;
     if(!screens[id]) id = 'south-morang';
     Object.keys(screens).forEach(function(k){{ screens[k].hidden = (k !== id); }});
     tabs.forEach(function(t){{ t.setAttribute('aria-selected', t.dataset.target === id ? 'true' : 'false'); }});
@@ -276,7 +269,7 @@ page = f'''<!DOCTYPE html>
   var x0 = null, y0 = null;
   document.addEventListener('touchstart', function(e){{ x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }}, {{passive:true}});
   document.addEventListener('touchend', function(e){{
-    if(x0 === null || document.getElementById('report').hidden) return;
+    var rp = document.getElementById('report'); if(x0 === null || !rp || rp.hidden) return;
     var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
     if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) showCentre(dx < 0 ? 'craigieburn' : 'south-morang', true);
   }}, {{passive:true}});

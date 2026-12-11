@@ -19,10 +19,10 @@ WK = [DAY - dt.timedelta(DAY.weekday()) + dt.timedelta(i) for i in range(DAY.wee
 def ev(c, days, k, j=0): return sum(EV[(c, d, k)][j] for d in days)
 # ---------- yesterday
 def yday(c):
-    pe_f, pe_s = ev(c, [DAY], 'pe'), ev(c, [DAY], 'pe', 1)
+    pe_f, pe_s = ev(c, [DAY], 'pe'), ev(c, [DAY], 'pd', 1)
     st_s, st_c = ev(c, [DAY], 'st'), ev(c, [DAY], 'st', 1)
     lo_s, lo_c = ev(c, [DAY], 'lo'), ev(c, [DAY], 'lo', 1)
-    wk = ev(c, WK, 'pe', 1) + ev(c, WK, 'st') - ev(c, WK, 'lo')
+    wk = ev(c, WK, 'pd', 1) + ev(c, WK, 'st') - ev(c, WK, 'lo')
     return dict(pe=(pe_f, pe_s), st=(st_c, st_s), lo=(lo_c, lo_s), net=pe_s + st_s - lo_s, wk=wk,
                 enq=ev(c, [DAY], 'enq'), tc=ev(c, [DAY], 'tc'), ts=ev(c, [DAY], 'ts'), of=ev(c, [DAY], 'of'))
 Yd = {k: yday(n) for k, n, _ in CEN}
@@ -44,7 +44,7 @@ def yd_card():
         rows = (f'<tr><td>{'✅' if enq else '◦'} New enquiries</td><td>{enq:g}</td><td></td></tr>'
                 f'<tr><td>{'✅' if tc else '◦'} Toured</td><td>{tc:g}</td><td></td></tr>'
                 f'<tr><td>{'✅' if pe_s else '◦'} Applications <small>Owna form in</small></td><td>{pe_f:g}</td><td class="{"pos" if pe_s else ""}">{("+%g" % pe_s) if pe_s else "0"}</td></tr>'
-                f'<tr><td>{'✅' if st_s else '◦'} Pending → enrolled <small>started</small></td><td>{st_c:g}</td><td class="{"pos" if st_s else ""}">{("+%g" % st_s) if st_s else "0"}</td></tr>'
+                f'<tr><td>{'✅' if st_s else '◦'} Started</td><td>{st_c:g}</td><td class="{"pos" if st_s else ""}">{("+%g" % st_s) if st_s else "0"}</td></tr>'
                 f'<tr><td>{'⚠️' if lo_s else '◦'} Left</td><td>{lo_c:g}</td><td class="{"neg" if lo_s else ""}">{("−%g" % lo_s) if lo_s else "0"}</td></tr>'
                 f'<tr class="tot"><td>Net for the day{split}</td><td></td><td>{("%+g" % net) if net else "0"}</td></tr>')
         if vt == "Quiet day" and (enq or tc or ts or sum(v['of'] for v in vals)): vt, col = "No spots moved", "#8a837b"
@@ -55,13 +55,14 @@ def yd_card():
                 + qn + f'<p class="mk-foot">This week so far: <b>{("%+g" % wk) if wk else "0"} spots</b> · Also: {ts:g} tour{'' if ts==1 else 's'} booked.</p></div>')
     body = "".join(block(k, [Yd[k]], n) for k, n, _ in CEN)
     LAB = [("enq", "Enquiries", 0, "✅"), ("tc", "Toured", 0, "✅"), ("ts", "Tours booked", 0, "✅"), ("of", "Offers made", 0, "✅"),
-           ("pe", "Applications", 1, "✅"), ("ec", "Moved into Owna", 0, "✅"), ("st", "Started", 1, "✅"), ("lo", "Left", 1, "⚠️")]
+           ("pe", "Applications", 1, "✅"), ("ec", "Enrolled", 0, "✅"), ("st", "Started", 1, "✅"), ("lo", "Left", 1, "⚠️")]
     ex = ""
     for k, name, _ in CEN:
         wins, watch = [], []
         for code, lab, sp, ic in LAB:
             n = ev(name, [DAY], code); x = ev(name, [DAY], code, 1) if sp else 0
             if code == "st": n, x = ev(name, [DAY], code, 1), ev(name, [DAY], code)
+            if code == "pe": x = ev(name, [DAY], 'pd', 1)
             if not n: continue
             lab2 = lab
             line = f'{ic} {lab2}: <b>{n:g}</b>' + (f' · {x:g} spot{"" if x == 1 else "s"}' if x else "")
@@ -70,8 +71,8 @@ def yd_card():
         if past: watch.append(f"⚠️ Pending past their start date: <b>{past}</b>")
         ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">Wins</div><ul class="mk-ul">{"".join("<li>"+w+"</li>" for w in wins) or "<li>None recorded.</li>"}</ul>'
                f'<div class="mk-sublbl">Watch</div><ul class="mk-ul">{"".join("<li>"+w+"</li>" for w in watch) or "<li>Nothing to watch.</li>"}</ul>'
-               f'<p class="mk-foot">Leaver reasons and families by code are not in the data yet (requested from Dima).</p></div>')
-    return card("Yesterday", f"{DAY:%a} {DAY.day} {DAY:%b}", body, expand=ex)
+               f'<p class="mk-foot">Ahead: {MSP.get((name, "now", "o1b"), (0, 0))[0]:g} first orientations booked. Tours booked ahead and family names will come with the daily centre report from the Dashboard.</p></div>')
+    return card("Daily brief", f"Yesterday · {DAY:%a} {DAY.day} {DAY:%b}", body, expand=ex)
 # ---------- occupancy
 CL = {"sm": [76.8, 75.8, 79.1, 79.4], "cb": [33.4, 32.7, 33.3, 34.7]}   # closing week Jul–Oct 26, certified
 def occ_svg(k, name, places, big):
@@ -207,8 +208,8 @@ def waiting(name):
     wp = MSP.get((name, "now", "wp"), (0, 0)); ob = MSP.get((name, "now", "o1b"), (0, 0))[0]; _, _, nn, ns = EN.E[name]
     return (f'<p class="mk-wait"><b>Waiting now:</b> {wp[0]:g} application{"" if wp[0] == 1 else "s"} pending · {nn:g} enrolled, not started ({ns:g} spots) · '
             f'{ob:g} first orientation{"" if ob == 1 else "s"} booked</p>')
-PDEF = ['<b>Enquiries</b>: new families in LineLeader. <b>Toured</b>: families whose tour ran.',
-        '<b>Applications</b>: Owna enrolment forms received. <b>Enrolled</b>: children pulled into Owna, where the $50 is charged (recorded from 2 Nov 26).',
+PDEF = ['<b>Enquiries</b>: new families in LineLeader, counted as the Dashboard counts them; enquiries keyed in bulk are left out. <b>Toured</b>: families whose tour ran.',
+        '<b>Applications</b>: families whose Owna enrolment form came in. <b>Enrolled</b>: families pulled into Owna, where the $50 is charged.',
         '<b>Orientations</b>: families whose first orientation was completed in LineLeader, the handover from enrolments to the centre.',
         '<b>Started</b>: booked days a week of children whose first day fell in the period.',
         '<b>Waiting now</b> is today’s position: applications not yet enrolled, children enrolled with a start date ahead, and first orientations booked.']
@@ -231,41 +232,65 @@ def pipe_month(name):
     return head, TBL(f'{mo:%B %y}', 'Month', rows), notes(PDEF + opened + [f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.',
                                                                           'LineLeader records begin in early 2026, so the first bars for Enquiries, Toured and Orientations are low or empty.'])
 CSTEPS = [("Enquiry → Enrolled", 6, 2), ("Enquiry → Toured", 4, 2), ("Toured → Applied", 5, 4), ("Applied → Enrolled", 6, 5), ("Enrolled → Started", 7, 6)]
-def pipe_conv(name, FJ):
-    """Conversion by the month the family enquired. Months under 8 weeks old are pale and left out of every rate."""
-    R = [r for r in FJ["rows"] if r[0] == name and r[1] >= "2026-03" and r[2] > 0][-12:]
-    mat = [i for i, r in enumerate(R) if not r[8]]; last3 = mat[-3:]; pale = [i for i, r in enumerate(R) if r[8]]
-    labs = [f"{dt.date.fromisoformat(r[1] + '-01'):%b %y}" for r in R]
+def cohort_table(name, FJ):
+    """Cross-check: what each month's enquiries became (by month of enquiry). Months under 8 weeks old carry no rate."""
+    R = [r for r in FJ["rows"] if r[0] == name and r[1] >= "2026-03" and r[2] > 0][-9:]
+    tr = ""
+    for _, m, enq, tb, tou, fp, ec, st, conv in R:
+        mo = dt.date.fromisoformat(m + "-01")
+        tr += f'<tr><td>{mo:%b}{"*" if conv else ""}</td><td>{enq}</td><td>{tou}</td><td>{fp}</td><td>{ec}</td><td>{st}</td><td><b>{"…" if conv else f"{100*ec/enq:.0f}%"}</b></td></tr>'
+    return ('<div class="mk-sublbl">Cross-check: what each month’s enquiries became</div>'
+            f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Applied</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
+            '<p class="mk-foot">Follows the families who enquired in each month through to today. *Under 8 weeks old and still converting, so no rate yet. This view lags but ties each enrolment to its enquiry; it will not match the rolling rate exactly.</p>')
+RSTEPS = [("Enquiry → Enrolled", "ec", "enq"), ("Enquiry → Toured", "tc", "enq"), ("Toured → Applied", "pe", "tc"), ("Applied → Enrolled", "ec", "pe"), ("Enrolled → Started", "sf", "ec")]
+def conv_block(name):
+    """Rolling conversion: families reaching a stage in a period over families reaching the stage before it in the same period."""
+    wks = [LASTMON - dt.timedelta(7 * i) for i in range(24)][::-1]
+    W = {k: [wk_tot(name, k, w) for w in wks] for k in ("enq", "tc", "pe", "ec", "sf")}
+    cur = f"{DAY:%Y-%m}"; g = mget(name)
+    ms = [m for m in sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "enq" and "2026-03" <= p_ < cur})][-12:]
+    m0 = dt.date.fromisoformat(ms[0] + "-01"); longlab = "12 mths" if len(ms) >= 12 else f"Since {m0:%b}"; longtxt = "over 12 months" if len(ms) >= 12 else f"since {m0:%B}"
     pct = lambda n, d: 100 * n / d if d else 0
-    rows = ""; headline = None
-    for lab, ni, di in CSTEPS:
-        v = [pct(r[ni], r[di]) for r in R]
-        n3 = sum(R[i][ni] for i in last3); d3 = sum(R[i][di] for i in last3); na = sum(R[i][ni] for i in mat); da = sum(R[i][di] for i in mat)
-        p3, pa = pct(n3, d3), pct(na, da); cls = "up" if p3 > pa + 3 else "dn" if p3 < pa - 3 else "lvl"
-        if headline is None: headline = (n3, d3, p3, pa)
-        rows += (f'<tr><td>{lab}<div class="mk-spark">{spark(v, [pa] * len(v), SAGE, labs, solid=mat[-1], pale=pale)}</div></td>'
-                 f'<td><b>{p3:.0f}%</b><div class="mk-of">{n3} of {d3}</div></td><td>{pa:.0f}%</td><td class="mk-tr {cls}">{"▲" if cls=="up" else "▼" if cls=="dn" else "●"}</td></tr>')
-    f3 = dt.date.fromisoformat(R[last3[0]][1] + "-01"); l3 = dt.date.fromisoformat(R[last3[-1]][1] + "-01"); f0 = dt.date.fromisoformat(R[mat[0]][1] + "-01")
-    n3, d3, p3, pa = headline
-    head = f'Conversion: <b>{n3} of {d3}</b> enquiries from {f3:%B} to {l3:%B} enrolled (<b>{p3:.0f}%</b>), {trend(p3, pa, 3)} {pa:.0f}% since {f0:%B}.'
-    nt = notes(['Each bar is a month of enquiries and shows the share that reached the next stage, followed to today.',
-                f'<b>Last 3</b> pools {f3:%B} to {l3:%B}, the latest three months old enough to judge, with the families counted beside it. <b>Avg</b> pools every such month since {f0:%B}.',
-                'Pale bars are months under 8 weeks old: families are still converting, so they are left out of every rate.',
-                'Numbers are small: at South Morang one family moves a month’s rate by about 8 points. Rates for older months can still rise as late enrolments come in.',
-                'A month here means the month the family enquired, not the month the tour, application or start happened.'])
-    return head, TBL('By month of enquiry', 'Last 3', rows), nt
+    rows = ""; head = None
+    for lab, nk, dk in RSTEPS:
+        v = [pct(sum(W[nk][i - 11:i + 1]), sum(W[dk][i - 11:i + 1])) for i in range(11, 24)]
+        n12, d12 = sum(W[nk][12:]), sum(W[dk][12:]); nl, dl = sum(g(m, nk) for m in ms), sum(g(m, dk) for m in ms)
+        p12, pl = pct(n12, d12), pct(nl, dl); cls = "up" if p12 > pl + 3 else "dn" if p12 < pl - 3 else "lvl"
+        if head is None: head = (n12, d12, p12, pl)
+        rows += (f'<tr><td>{lab}<div class="mk-spark">{spark(v, [pl] * 13, SAGE, wlabs(wks[11:]))}</div></td>'
+                 f'<td><b>{p12:.0f}%</b><div class="mk-of">{n12:g} of {d12:g}</div></td><td>{pl:.0f}%<div class="mk-of">{nl:g} of {dl:g}</div></td><td class="mk-tr {cls}">{"▲" if cls=="up" else "▼" if cls=="dn" else "●"}</td></tr>')
+    tw = {k: wk_tot(name, k, THISMON) for k in ("enq", "tc", "pe", "ec")}
+    pl_ = lambda n, w: f'{n:g} {w}{"" if n == 1 else "s"}' if w != "enquiry" else f'{n:g} enquir{"y" if n == 1 else "ies"}'
+    n12, d12, p12, pl = head
+    status = (f'<b>This week so far</b> ({SOFAR}): {pl_(tw["enq"], "enquiry")}, {tw["tc"]:g} toured, {pl_(tw["pe"], "application")}, {tw["ec"]:g} enrolled.<br>'
+              f'<b>Last 12 weeks:</b> {n12:g} of {d12:g} enquiries enrolled (<b>{p12:.0f}%</b>), {trend(p12, pl, 3)} {pl:.0f}% {longtxt}.')
+    tbl = f'<table class="mk-t"><tr><th>Trend: rolling 12 weeks</th><th>12 wks</th><th>{longlab}</th><th></th></tr>{rows}</table>'
+    nt = notes(['Each rate is the families who reached a stage in the period, over the families who reached the stage before it in the same period. It is current, but a family enrolling now may have enquired earlier.',
+                'The bars are the 12-week rate at the end of each of the last 13 weeks, so they show the trend. The dashed line is the longer-run rate.',
+                f'The longer-run column runs {longtxt}; a full 12 months of LineLeader records will exist from about March 2027.',
+                'One week is too few families for a rate, so this week is shown as counts. A step can read over 100% when a backlog is cleared.',
+                'Enquiries keyed into LineLeader in bulk are left out of the count, as the Dashboard does.'])
+    return status, tbl, nt
+def conv_card():
+    FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
+    for k, name, _ in CEN:
+        st, tbl, nt = conv_block(name)
+        body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>{tbl}</div></div>'
+        ex += f'<div class="mk-c {k}">{nt}{cohort_table(name, FJ)}</div>'
+    return card("Conversion", "", body, expand=ex)
 PT_JS = "var r=this.closest('.mk-card'),v=this.getAttribute('data-v');r.querySelectorAll('.mk-pt button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')===v)});r.querySelectorAll('.mk-pv').forEach(function(p){p.hidden=p.getAttribute('data-v')!==v})"
 def tabs(labels): return '<div class="mk-pt" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
 def panes(parts, cls=""): return "".join(f'<div class="mk-pv {cls}" data-v="{v}"{"" if i == 0 else " hidden"}>{h}</div>' for i, (v, h) in enumerate(parts))
 def pipe_card():
-    FJ = json.load(open(SRC / "kpi/funnel.json"))
     body = ""; ex = ""
     for k, name, _ in CEN:
-        hw, tw, nw = pipe_week(name); hm, tm, nm = pipe_month(name); hc, tc, nc = pipe_conv(name, FJ)
-        body += (f'<div class="mk-c {k}"><div class="mk-row">{panes([("w", hw), ("m", hm), ("c", hc)], "mk-status")}'
-                 + tabs([("w", "By week"), ("m", "By month"), ("c", "Conversion")])
-                 + panes([("w", tw + waiting(name)), ("m", tm + waiting(name)), ("c", tc)]) + '</div></div>')
-        ex += f'<div class="mk-c {k}">{panes([("w", nw), ("m", nm), ("c", nc)])}</div>'
+        hw, tw, nw = pipe_week(name); hm, tm, nm = pipe_month(name)
+        ssvg, oth, all3 = src_svg(name)
+        body += (f'<div class="mk-c {k}"><div class="mk-row">{panes([("w", hw), ("m", hm)], "mk-status")}'
+                 + tabs([("w", "By week"), ("m", "By month")])
+                 + panes([("w", tw + waiting(name)), ("m", tm + waiting(name))]) + '</div></div>')
+        ex += (f'<div class="mk-c {k}">{panes([("w", nw), ("m", nm)])}<div class="mk-sublbl">How families made contact, by month</div>{ssvg}'
+               f'<p class="mk-foot">As recorded in LineLeader: contact type only, not the marketing source. Other or not recorded: {oth} of {all3} in the last three months. *Month to date.</p></div>')
     return card("Pipeline", "", body, expand=ex)
 
 # ---------- occupancy: spots in and out
@@ -523,17 +548,37 @@ def fund_card():
             '<p class="mk-tag">Model update pending: the register names v3.3; Billy still holds the v3.2 feed. Figures change when the v3.3 feed is loaded.</p>')
     return card("Funding", "group · owner only", body, "Drawdown by month: to come", owner=True)
 # ---------- to fix
+def bulk13(name):
+    wk13 = [LASTMON - dt.timedelta(7 * i) for i in range(13)]
+    return sum(max(wk_tot(name, "enqb", w) - wk_tot(name, "enq", w), 0) for w in wk13)
+def reasons13(name):
+    d0 = LASTMON - dt.timedelta(7 * 12); d1 = LASTMON + dt.timedelta(6); n = rec = 0
+    for (c, d, k), v in list(EV.items()):
+        if c == name and k.startswith("ly:") and d0 <= d <= d1:
+            n += v[1]; rec += v[1] if k[3:] not in ("not recorded", "unknown") else 0
+    return n, rec
 def fix_card():
-    PF = PFm.PF
-    def n(c): return sum(v[0] for v in PF[c].values())
-    body = "".join(f'<div class="mk-c {k}"><div class="mk-status"><b>{n(name)}</b> pending record{"" if n(name)==1 else "s"} to correct in Owna.</div>'
-                   f'<p class="mk-foot">Tours not followed up: count to come from the Follow Up list.</p></div>' for k, name, _ in CEN)
-    ex = ""
-    LBL = {"past": "Start date has passed, child not started", "no date": "No start date recorded", "no days": "No booked days recorded"}
+    body = ""; ex = ""
     for k, name, _ in CEN:
-        rows = "".join(f'<tr><td>{LBL.get(t, t)}</td><td><b>{v[0]}</b></td></tr>' for t, v in PFm.PF[name].items())
-        ex += f'<div class="mk-c {k}"><table class="mk-t">{rows}</table><p class="mk-foot">Pending families to correct in Owna (as at {PFm.SNAP}). Record numbers by family code are requested from Dima.</p></div>'
-    return card("To fix", "", body, expand=ex)
+        pf = PFm.PF[name]; past, nodate, nodays = (pf.get(t, (0, 0))[0] for t in ("past", "no date", "no days"))
+        n, rec = reasons13(name); bulk = bulk13(name)
+        G = [("Centre admin", "Owna", "Pending: start date passed, child not started", past),
+             ("Centre admin", "Owna", "Pending: no start date recorded", nodate),
+             ("Centre admin", "Owna", "Pending: no booked days recorded", nodays),
+             ("Centre manager", "Owna", "Leavers with no reason recorded, last 13 weeks", n - rec)]
+        tot = sum(g[3] for g in G); by = defaultdict(float)
+        for o, _, _, v in G: by[o] += v
+        body += (f'<div class="mk-c {k}"><div class="mk-status"><b>{tot:g}</b> record{"" if tot == 1 else "s"} to fix: '
+                 + ", ".join(f'{v:g} for {"the centre manager" if o == "Centre manager" else o if o == "Kirsty" else "centre admin"}' for o, v in by.items()) + '.</div>'
+                 '<table class="mk-t mk-adm"><tr><th>What is missing or late</th><th>Owner</th><th>Open</th></tr>'
+                 + "".join(f'<tr><td>{lab}<div class="mk-of">{sysn}</div></td><td>{o}</td><td><b>{v:g}</b></td></tr>' for o, sysn, lab, v in G) + '</table>'
+                 + (f'<p class="mk-wait"><b>Entered late:</b> {bulk:g} enquiry records in the last 13 weeks are left out of the Dashboard’s counts, mostly keyed in bulk after the event. Entering each enquiry on the day keeps it in the trend and the conversion rates.</p>' if bulk else '') + '</div>')
+        ex += (f'<div class="mk-c {k}">' + notes(['Tours with no outcome recorded (Kirsty, LineLeader).', 'Orientations booked with no outcome, and starters with no orientation recorded (Kirsty for the first, the centre for the second).',
+                                                  'Family feedback not entered after a tour or orientation (whoever ran it).', 'Applications not pulled through within 5 business days (centre admin, Owna).',
+                                                  'School leavers with no finish date (centre admin, Owna).', 'Enquiries waiting for first contact (Kirsty).'], "Counts still to come")
+               + notes(['Each line is something not yet recorded, or recorded late, with the person who owns it. Ownership is proposed and to be confirmed.',
+                        f'Pending records are as at {PFm.SNAP}. Record numbers by family code are requested from Dima.']) + '</div>')
+    return card("Admin", "", body, expand=ex)
 def card(title, sub, body, more="", owner=False, go=None, expand=None):
     x = (f'<div class="mk-x" hidden>{expand}</div><button class="mk-tog" type="button">More <span>▾</span></button>') if expand else ""
     m = f'<button class="mk-more" data-go="{go}">{more}</button>' if go else ""
@@ -562,13 +607,13 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
         f'<div class="mk-sw"><button class="on" data-s="sm">South Morang</button><button data-s="cb">Craigieburn</button></div>'
-        f'{yd_card()}{enq_card()}{pipe_card()}{occ_card()}{wages_card()}{fix_card()}'
-        f'<div class="mk-other"><span style="opacity:.6;align-self:center">Being folded in:</span><button data-go="tours">Tours</button><button data-go="kpis">KPIs</button></div></div>')
+        f'{yd_card()}{conv_card()}{pipe_card()}{occ_card()}{fix_card()}'
+        f'</div>')
 i = built.find('<div class="tiles">'); depth = 0; j = i
 for m in re.finditer(r'<div\b|</div>', built[i:]):
     depth += 1 if m.group() == '<div' else -1
