@@ -31,48 +31,67 @@ def verdict(net, gains, losses):
     if net > 0 and losses == 0: return "Good day", SAGE
     if net >= 0: return "Mixed day", "#b07d10"
     return "Tough day", "#a33a2a"
-def yd_card():
-    tot = sum(v['net'] for v in Yd.values()); gains = sum(v['pe'][1] + v['st'][1] for v in Yd.values()); loss = sum(v['lo'][1] for v in Yd.values())
-    def block(scope, vals, label):
-        net = sum(v['net'] for v in vals); g = sum(v['pe'][1] + v['st'][1] for v in vals); l = sum(v['lo'][1] for v in vals)
-        vt, col = verdict(net, g, l)
-        pe_f = sum(v['pe'][0] for v in vals); pe_s = sum(v['pe'][1] for v in vals)
-        st_c = sum(v['st'][0] for v in vals); st_s = sum(v['st'][1] for v in vals)
-        lo_c = sum(v['lo'][0] for v in vals); lo_s = sum(v['lo'][1] for v in vals)
-        wk = sum(v['wk'] for v in vals); enq = sum(v['enq'] for v in vals); ts = sum(v['ts'] for v in vals); tc = sum(v['tc'] for v in vals)
-        split = "" if scope != "both" else f' <span class="mk-sub">(SM {Yd["sm"]["net"]:+g}, CB {Yd["cb"]["net"]:+g})</span>'
-        rows = (f'<tr><td>{'✅' if enq else '◦'} New enquiries</td><td>{enq:g}</td><td></td></tr>'
-                f'<tr><td>{'✅' if tc else '◦'} Toured</td><td>{tc:g}</td><td></td></tr>'
-                f'<tr><td>{'✅' if pe_s else '◦'} Applications <small>Owna form in</small></td><td>{pe_f:g}</td><td class="{"pos" if pe_s else ""}">{("+%g" % pe_s) if pe_s else "0"}</td></tr>'
-                f'<tr><td>{'✅' if st_s else '◦'} Started</td><td>{st_c:g}</td><td class="{"pos" if st_s else ""}">{("+%g" % st_s) if st_s else "0"}</td></tr>'
-                f'<tr><td>{'⚠️' if lo_s else '◦'} Left</td><td>{lo_c:g}</td><td class="{"neg" if lo_s else ""}">{("−%g" % lo_s) if lo_s else "0"}</td></tr>'
-                f'<tr class="tot"><td>Net for the day{split}</td><td></td><td>{("%+g" % net) if net else "0"}</td></tr>')
-        if vt == "Quiet day" and (enq or tc or ts or sum(v['of'] for v in vals)): vt, col = "No spots moved", "#8a837b"
-        qn = ('<p class="mk-tag">Nothing recorded. The admin team works only part of the week (days to confirm with Robyn), '
-              'and offers, forms moved into Owna and leaver notices are recorded on the days they work, so a quiet day may be a day off rather than no activity.</p>') if vt == "Quiet day" else ""
-        return (f'<div class="mk-c {scope}"><div class="mk-status"><b style="color:{col}">{vt}:</b> {("%+g" % net) if net else "0"} spot{'' if abs(net)==1 else 's'}.</div>'
-                f'<table class="mk-t"><tr><th></th><th>Families</th><th>Spots</th></tr>{rows}</table>'
-                + qn + f'<p class="mk-foot">This week so far: <b>{("%+g" % wk) if wk else "0"} spots</b> · Also: {ts:g} tour{'' if ts==1 else 's'} booked.</p></div>')
-    body = "".join(block(k, [Yd[k]], n) for k, n, _ in CEN)
-    LAB = [("enq", "Enquiries", 0, "✅"), ("tc", "Toured", 0, "✅"), ("ts", "Tours booked", 0, "✅"), ("of", "Offers made", 0, "✅"),
-           ("pe", "Applications", 1, "✅"), ("ec", "Enrolled", 0, "✅"), ("st", "Started", 1, "✅"), ("lo", "Left", 1, "⚠️")]
-    ex = ""
+TODAY = dt.datetime.fromisoformat(P.SNAP).date()
+BKT = {"tour": ("Tour", 0), "first orientation": ("First orientation", 1), "second orientation": ("Second orientation", 2)}
+def bookings(name):
+    """Tours and orientations booked ahead (LineLeader tasks with no outcome yet). No names: time, type, children and the start date wanted."""
+    out = []
+    for c, p_, k, n, x in P.M:
+        if c != name or not p_.startswith("bk "): continue
+        _, typ, ages, exp = k.split("|"); out.append((dt.datetime.fromisoformat(p_[3:]), typ, int(n), ages, exp))
+    return sorted(out)
+def who(n, ages, exp, when):
+    a = [x.strip().replace("under_1", "under 1") for x in ages.split(",") if x.strip()]
+    kid = "child details not recorded" if not n else (f'{n} child{"" if n == 1 else "ren"}' + (f', age{"" if len(a) == 1 else "s"} ' + (" and ".join(a) if len(a) < 3 else ", ".join(a)) if a else ""))
+    st = ""
+    if exp and exp >= "2026-01-01":
+        e = dt.date.fromisoformat(exp); st = f' · start wanted {e.day} {e:%b}' + (" (passed)" if e < when.date() else "")
+    return kid + st
+def plural(n, w): return f'{n:g} {w}' + ("" if n == 1 else "s")
+def brief_card():
+    body = ""; ex = ""
+    days_in = min(DAY.weekday() + 1, 5)
+    usual = lambda name, k, j=0: sum(wk_tot(name, k, THISMON - dt.timedelta(7 * i), j) for i in range(1, 13)) / 12
     for k, name, _ in CEN:
-        wins, watch = [], []
-        for code, lab, sp, ic in LAB:
-            n = ev(name, [DAY], code); x = ev(name, [DAY], code, 1) if sp else 0
-            if code == "st": n, x = ev(name, [DAY], code, 1), ev(name, [DAY], code)
-            if code == "pe": x = ev(name, [DAY], 'pd', 1)
-            if not n: continue
-            lab2 = lab
-            line = f'{ic} {lab2}: <b>{n:g}</b>' + (f' · {x:g} spot{"" if x == 1 else "s"}' if x else "")
-            (watch if code == "lo" else wins).append(line)
-        pf = PFm.PF[name]; past = pf.get("past", (0, 0))[0]
-        if past: watch.append(f"⚠️ Pending past their start date: <b>{past}</b>")
-        ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">Wins</div><ul class="mk-ul">{"".join("<li>"+w+"</li>" for w in wins) or "<li>None recorded.</li>"}</ul>'
-               f'<div class="mk-sublbl">Watch</div><ul class="mk-ul">{"".join("<li>"+w+"</li>" for w in watch) or "<li>Nothing to watch.</li>"}</ul>'
-               f'<p class="mk-foot">Ahead: {MSP.get((name, "now", "o1b"), (0, 0))[0]:g} first orientations booked. Tours booked ahead and family names will come with the daily centre report from the Dashboard.</p></div>')
-    return card("Daily brief", f"Yesterday · {DAY:%a} {DAY.day} {DAY:%b}", body, expand=ex)
+        y = lambda code, j=0: ev(name, [DAY], code, j)
+        net_y = y("st") - y("lo") - y("ls")
+        status = (f'<b>{DAY:%a} {DAY.day} {DAY:%b}:</b> {plural(y("enq"), "enquiry").replace("enquirys", "enquiries")}, {y("tc"):g} toured, {plural(y("pe"), "application")}, {y("ec"):g} enrolled. '
+                  f'Net <b>{sgn(net_y) if net_y else "0"} spots</b>.')
+        # coming up
+        B = bookings(name); d7 = TODAY + dt.timedelta(7); d14 = TODAY + dt.timedelta(14)
+        cnt = lambda lo_, hi_: [sum(1 for w, t, *_ in B if lo_ <= w.date() < hi_ and t == typ) for typ in BKT]
+        c7 = cnt(TODAY, d7); later = sum(1 for w, *_ in B if w.date() >= d14); beyond = MSP.get((name, "now", "bkl"), (0, 0))[0]
+        up = (f'<div class="mk-sec">Coming up</div><div class="mk-status">Next 7 days: <b>{plural(c7[0], "tour")}</b>, <b>{plural(c7[1], "first orientation")}</b>, {plural(c7[2], "second orientation")}.</div>')
+        lst = ""; cur = None
+        for w, typ, n, ages, exp in B:
+            if w.date() >= d14: break
+            if w.date() != cur:
+                if cur is not None: lst += '</ul>'
+                cur = w.date(); lst += f'<div class="mk-day">{w:%a} {w.day} {w:%b}</div><ul class="mk-bk">'
+            lst += f'<li class="t{BKT[typ][1]}"><b>{w:%-I:%M} {"am" if w.hour < 12 else "pm"}</b> {BKT[typ][0]}<span> · {who(n, ages, exp, w)}</span></li>'
+        if cur is not None: lst += '</ul>'
+        if not lst: lst = '<p class="mk-foot">Nothing booked in the next 14 days.</p>'
+        if later or beyond: lst += f'<p class="mk-foot">After that: {later + beyond:g} more booked.</p>'
+        # day, week and trend
+        rows = ""
+        for code, lab, j, lower in (("enq", "Enquiries", 0, False), ("tc", "Toured", 0, False), ("pe", "Applications", 0, False), ("ec", "Enrolled", 0, False), ("o1", "First orientations", 0, False),
+                                    ("st", "Started (spots)", 0, False), ("lo", "Left (spots)", 0, True), ("ls", "Left for school (spots)", 0, True)):
+            wk = wk_tot(name, code, THISMON, j); u = usual(name, code, j); exp_ = u * days_in / 5
+            cls = "lvl" if abs(wk - exp_) <= 0.5 else ("up" if (wk > exp_) != lower else "dn")
+            arr = "●" if cls == "lvl" else ("▲" if wk > exp_ else "▼")
+            rows += f'<tr><td>{lab}</td><td>{y(code, j):g}</td><td><b>{wk:g}</b></td><td>{u:.1f}</td><td class="mk-tr {cls}">{arr}</td></tr>'
+        nw = wk_tot(name, "st", THISMON) - wk_tot(name, "lo", THISMON) - wk_tot(name, "ls", THISMON); nu = usual(name, "st") - usual(name, "lo") - usual(name, "ls"); ne = nu * days_in / 5
+        ncls = "lvl" if abs(nw - ne) <= 0.5 else "up" if nw > ne else "dn"
+        rows += f'<tr class="tot"><td>Net movement (spots)</td><td>{sgn(net_y) if net_y else "0"}</td><td>{sgn(nw) if nw else "0"}</td><td>{sgn(nu, ".1f")}</td><td class="mk-tr {ncls}">{"●" if ncls == "lvl" else "▲" if ncls == "up" else "▼"}</td></tr>'
+        tbl = ('<div class="mk-sec">Day, week and trend</div>'
+               f'<table class="mk-t mk-dwt"><tr><th></th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
+        body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>{up}{lst}{tbl}</div></div>'
+        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> lists every tour and orientation booked in LineLeader for the next 14 days, by day and time, with the children’s ages and the start date the family asked for.',
+                                                  'Family and child names are not held in Billy. They will be in the daily centre report from the Dashboard, which sits behind a sign-in.',
+                                                  f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
+                                                  'Net movement is Started less Left less Left for school, in spots.',
+                                                  'A quiet day can be a day the office did not enter records, not a day nothing happened.']) + '</div>'
+    return card("Daily brief", f"Figures to {DAY:%a} {DAY.day} {DAY:%b} · bookings as at {TODAY:%a} {TODAY.day} {TODAY:%b}", body, expand=ex)
 # ---------- occupancy
 CL = {"sm": [76.8, 75.8, 79.1, 79.4], "cb": [33.4, 32.7, 33.3, 34.7]}   # closing week Jul–Oct 26, certified
 def occ_svg(k, name, places, big):
@@ -562,7 +581,10 @@ def fix_card():
     for k, name, _ in CEN:
         pf = PFm.PF[name]; past, nodate, nodays = (pf.get(t, (0, 0))[0] for t in ("past", "no date", "no days"))
         n, rec = reasons13(name); bulk = bulk13(name)
-        G = [("Centre admin", "Owna", "Pending: start date passed, child not started", past),
+        tno = MSP.get((name, "now", "tno"), (0, 0))[0]; ono = MSP.get((name, "now", "ono"), (0, 0))[0]
+        G = [("Kirsty", "LineLeader", "Tours past their date with no outcome, last 90 days", tno),
+             ("Kirsty", "LineLeader", "Orientations past their date with no outcome, last 90 days", ono),
+             ("Centre admin", "Owna", "Pending: start date passed, child not started", past),
              ("Centre admin", "Owna", "Pending: no start date recorded", nodate),
              ("Centre admin", "Owna", "Pending: no booked days recorded", nodays),
              ("Centre manager", "Owna", "Leavers with no reason recorded, last 13 weeks", n - rec)]
@@ -573,7 +595,7 @@ def fix_card():
                  '<table class="mk-t mk-adm"><tr><th>What is missing or late</th><th>Owner</th><th>Open</th></tr>'
                  + "".join(f'<tr><td>{lab}<div class="mk-of">{sysn}</div></td><td>{o}</td><td><b>{v:g}</b></td></tr>' for o, sysn, lab, v in G) + '</table>'
                  + (f'<p class="mk-wait"><b>Entered late:</b> {bulk:g} enquiry records in the last 13 weeks are left out of the Dashboard’s counts, mostly keyed in bulk after the event. Entering each enquiry on the day keeps it in the trend and the conversion rates.</p>' if bulk else '') + '</div>')
-        ex += (f'<div class="mk-c {k}">' + notes(['Tours with no outcome recorded (Kirsty, LineLeader).', 'Orientations booked with no outcome, and starters with no orientation recorded (Kirsty for the first, the centre for the second).',
+        ex += (f'<div class="mk-c {k}">' + notes(['Starters with no orientation recorded (Kirsty for the first, the centre for the second).',
                                                   'Family feedback not entered after a tour or orientation (whoever ran it).', 'Applications not pulled through within 5 business days (centre admin, Owna).',
                                                   'School leavers with no finish date (centre admin, Owna).', 'Enquiries waiting for first contact (Kirsty).'], "Counts still to come")
                + notes(['Each line is something not yet recorded, or recorded late, with the person who owns it. Ownership is proposed and to be confirmed.',
@@ -607,12 +629,12 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+2),.mk-dwt th:nth-child(n+2){width:52px} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
         f'<div class="mk-sw"><button class="on" data-s="sm">South Morang</button><button data-s="cb">Craigieburn</button></div>'
-        f'{yd_card()}{conv_card()}{pipe_card()}{occ_card()}{fix_card()}'
+        f'{brief_card()}{conv_card()}{pipe_card()}{occ_card()}{fix_card()}'
         f'</div>')
 i = built.find('<div class="tiles">'); depth = 0; j = i
 for m in re.finditer(r'<div\b|</div>', built[i:]):
