@@ -82,20 +82,16 @@ def brief_card():
             d_ += dt.timedelta(1)
         in5 = [x for x in B if W5[0] <= x[0].date() <= W5[-1]]
         c5 = [sum(1 for x in in5 if x[1] == typ) for typ in BKT]
-        up = (f'<div class="mk-status">Next 5 working days: <b>{plural(c5[0], "tour")}</b>, <b>{plural(c5[1], "first orientation")}</b>, {plural(c5[2], "second orientation")}. Tap a day.</div>')
-        tiles = ""; dps = []
+        up = (f'<div class="mk-status">Next 5 working days: <b>{plural(c5[0], "tour")}</b>, <b>{plural(c5[1], "first orientation")}</b>, {plural(c5[2], "second orientation")}.</div>')
+        cal = ""
         for i, dd in enumerate(W5):
-            evs = [x for x in B if x[0].date() == dd]; items = []; warn = 0
+            evs = [x for x in B if x[0].date() == dd]; items = ""
             for w, typ, n, ages, exp in evs:
-                o = odd(w, n, exp); warn += 1 if o else 0
-                items.append(f'<div class="mk-ev t{BKT[typ][1]}"><div class="mk-et">{w:%-I:%M}<small>{"am" if w.hour < 12 else "pm"}</small></div>'
-                             f'<div class="mk-ed"><b>{BKT[typ][0]}</b><span>{who(n, ages, exp, w)}</span>' + (f'<em>⚠️ Check in LineLeader: {", ".join(o)}</em>' if o else "") + '</div></div>')
-            cn = [sum(1 for x in evs if BKT[x[1]][1] == j) for j in range(3)]
-            dots = "".join(f'<u class="c{j}">{cn[j]}</u>' for j in range(3) if cn[j]) or '<u class="c9">–</u>'
-            tiles += (f'<button type="button" class="{"on" if i == 0 else ""}" data-v="d{i}" onclick="{PT_JS}"><span>{dd:%a}</span><b>{dd.day}</b><em>{dots}</em>' + ('<s>!</s>' if warn else '') + '</button>')
-            shown = "".join(items[:3]); more = (f'<details class="mk-mev"><summary>+{len(items) - 3} more</summary>{"".join(items[3:])}</details>' if len(items) > 3 else "")
-            dps.append((f"d{i}", f'<div class="mk-dh">{dd:%A} {dd.day} {dd:%b} · {plural(len(evs), "booking") if evs else "no bookings"}</div>' + shown + more))
-        cal = f'<div class="mk-pt mk-days" data-g="c" role="tablist" aria-label="Day">{tiles}</div>' + panes(dps, "mk-dayp", "c")
+                o = odd(w, n, exp)
+                items += (f'<div class="mk-ev t{BKT[typ][1]}"><div class="mk-et">{w:%-I:%M}<small>{"am" if w.hour < 12 else "pm"}</small></div>'
+                          f'<div class="mk-ed"><b>{BKT[typ][0]}</b><span>{who(n, ages, exp, w)}</span>' + (f'<em>⚠️ Check in LineLeader: {", ".join(o)}</em>' if o else "") + '</div></div>')
+            cal += (f'<div class="mk-cal{" first" if i == 0 else ""}"><div class="mk-cd"><span>{dd:%a}</span><b>{dd.day}</b><span>{dd:%b}</span></div>'
+                    f'<div class="mk-ce">{items or "<div class=mk-nil>No bookings</div>"}</div></div>')
         leg = ('<div class="mk-leg sq"><span><i style="background:#6E8B57"></i>Tour</span><span><i style="background:#d9a400"></i>First orientation</span><span><i style="background:#A45823"></i>Second orientation</span></div>')
         # beyond the 5 days: bookings by week
         after = [x for x in B if x[0].date() > W5[-1]]; beyond = MSP.get((name, "now", "bkl"), (0, 0))[0]
@@ -137,7 +133,7 @@ def brief_card():
         D10 = D10[::-1]
         rows = ""
         for code, lab, j, lower in (("enq", "Enquiries", 0, False), ("tc", "Toured", 0, False), ("pe", "Applications", 0, False), ("ec", "Enrolled", 0, False), ("o1", "First orientations", 0, False),
-                                    ("st", "Started", 0, False), ("lo", "Left", 0, True), ("ls", "Left for school", 0, True)):
+                                    ("st", "Started (spots)", 0, False), ("lo", "Left (spots)", 0, True), ("ls", "Left for school (spots)", 0, True)):
             wk = wk_tot(name, code, THISMON, j); u = usual(name, code, j); exp_ = u * days_in / 5
             cls = "lvl" if abs(wk - exp_) <= 0.5 else ("up" if (wk > exp_) != lower else "dn")
             arr = "●" if cls == "lvl" else ("▲" if wk > exp_ else "▼")
@@ -145,11 +141,11 @@ def brief_card():
         nw = wk_tot(name, "st", THISMON) - wk_tot(name, "lo", THISMON) - wk_tot(name, "ls", THISMON); nu = usual(name, "st") - usual(name, "lo") - usual(name, "ls"); ne = nu * days_in / 5
         ncls = "lvl" if abs(nw - ne) <= 0.5 else "up" if nw > ne else "dn"
         netd = [ev(name, [d_], "st") - ev(name, [d_], "lo") - ev(name, [d_], "ls") for d_ in D10]
-        rows += f'<tr class="tot"><td>Net movement</td><td>{mini(netd, True, W=76)}</td><td>{sgn(net_y) if net_y else "0"}</td><td>{sgn(nw) if nw else "0"}</td><td>{sgn(nu, ".1f")}</td><td class="mk-tr {ncls}">{"●" if ncls == "lvl" else "▲" if ncls == "up" else "▼"}</td></tr>'
-        tbl = (f'<table class="mk-t mk-dwt"><tr><th></th><th>10 days</th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table><p class="mk-foot">Started, Left and Net movement are in spots.</p>')
+        rows += f'<tr class="tot"><td>Net movement (spots)</td><td>{mini(netd, True, W=76)}</td><td>{sgn(net_y) if net_y else "0"}</td><td>{sgn(nw) if nw else "0"}</td><td>{sgn(nu, ".1f")}</td><td class="mk-tr {ncls}">{"●" if ncls == "lvl" else "▲" if ncls == "up" else "▼"}</td></tr>'
+        tbl = (f'<table class="mk-t mk-dwt"><tr><th></th><th>10 days</th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
         body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("u", "Coming up"), ("t", "Trend")], "d")
                  + panes([("u", up + lst), ("t", tbl + hand)], "", "d") + '</div></div>')
-        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days. Tap a day to see its bookings, with the children’s ages and the start date the family asked for. A red dot on a day means a record to check. The chart counts the bookings after that, by the week they fall in.',
+        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days. Each booking shows the children’s ages and the start date the family asked for. The chart counts the bookings after that, by the week they fall in.',
                                                   'Billy holds no family or child names: it prompts, and the specifics are in LineLeader.',
                                                   f'The small bars beside each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Data fixes for Kirsty to fix.',
                                                   f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
@@ -473,16 +469,16 @@ def occ_weeks(name, weeks):
         if dd.weekday() < 5: w = dd - dt.timedelta(dd.weekday()); B[w] += b or 0; C[w] += cas or 0
     return [B[w] for w in weeks], [C[w] for w in weeks]
 def spots_week(name, places):
-    rows = ""; S = {}
+    rows = nolvl("Opening"); S = {}
     for code, lab, lower in (("st", "Started", False), ("lo", "Left", True), ("ls", "Left for school", True)):
         wks, v, roll = wseries(name, code); S[code] = v
         rows += prow(lab + " (spots)", v, roll, sum(v[:-1]) / 12, lower, col=RED if lower else SAGE, labs=wlabs(wks))
+        if code == "st": rows += nolvl("Days added less dropped (spots)")
     wks, nv, nroll = netseries(name); n12 = sum(nv[:-1]) / 12
-    rows += prow("Net movement (spots)", nv, nroll, n12, signed=True, labs=wlabs(wks))
+    rows += prow("Net movement (spots)", nv, nroll, n12, signed=True, labs=wlabs(wks)) + nolvl("Closing")
     wk24 = [LASTMON - dt.timedelta(7 * i) for i in range(24)][::-1]; tot, cas = occ_weeks(name, wk24)
     croll = [sum(cas[i - 11:i + 1]) / 12 for i in range(11, 24)]
-    rows += prow("Casuals (days)", cas[11:], croll, sum(cas[11:-1]) / 12, col=SAGE, labs=wlabs(wks))
-    strip = f'<p class="mk-wait"><b>Total booked:</b> {tot[-1]:.0f} spots · <b>{100*tot[-1]/(places*5):.1f}%</b>, casuals included. Opening, closing and days added or dropped are by month.</p>'
+    rows += prow("Casuals (days)", cas[11:], croll, sum(cas[11:-1]) / 12, col=SAGE, labs=wlabs(wks)) + lvl("Total booked", tot[-1], places, "incl. casuals")
     we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
     wk13 = wk24[11:]; lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
     head = f'Net movement: <b>{sgn(nv[-1])} spots</b> last week, {trend(nv[-1], n12)} the 12-week average of {sgn(n12, ".1f")} a week.'
@@ -492,7 +488,7 @@ def spots_week(name, places):
                 'Opening, Closing and Days added less dropped are shown by month only. By week they do not add up: a child who finishes on Friday is still booked all that week, so the fall shows the week after.',
                 'Total booked is every Owna booked day Monday to Friday, casual days included, over licensed places × 5.',
                 'Each row shows the last week and the 12 weeks before it. Avg and the dashed line are the 12-week average.'], "Spots in and out: notes")
-    return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows) + strip, nt
+    return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows), nt
 def spots_month(name, places):
     ms = months12(name); g = mget(name); m = ms[-1]; L = mlabs(ms); S = {}
     def bar(code, lab, lower=False):
@@ -500,12 +496,11 @@ def spots_month(name, places):
         return prow(lab, v, [avg] * len(v), avg, lower, col=RED if lower else SAGE, labs=L)
     dv = [g(x, "xd") - g(x, "fd") for x in ms]; davg = sum(dv) / len(dv)
     nv = [g(x, "st") - g(x, "lo") - g(x, "ls") + g(x, "xd") - g(x, "fd") for x in ms]; navg = sum(nv) / len(nv)
-    pc = lambda v: f'{100*v/(places*5):.1f}%'
-    rows = (bar("st", "Started (spots)")
+    rows = (lvl("Opening", g(m, "op"), places, "permanent spots") + bar("st", "Started (spots)")
             + prow("Days added less dropped (spots)", dv, [davg] * len(dv), davg, signed=True, labs=L)
             + bar("lo", "Left (spots)", True) + bar("ls", "Left for school (spots)", True)
-            + prow("Net movement (spots)", nv, [navg] * len(nv), navg, signed=True, labs=L))
-    strip = f'<p class="mk-wait">Opened <b>{g(m,"op"):g}</b> ({pc(g(m,"op"))}) → closed <b>{g(m,"cl"):g}</b> ({pc(g(m,"cl"))}) · + {g(m,"cs"):g} casual = <b>{g(m,"ct"):g} total ({pc(g(m,"ct"))})</b></p>'
+            + prow("Net movement (spots)", nv, [navg] * len(nv), navg, signed=True, labs=L)
+            + lvl("Closing", g(m, "cl"), places, "permanent spots") + bar("cs", "Casuals (spots)") + lvl("Total", g(m, "ct"), places, "incl. casuals"))
     mo = dt.date.fromisoformat(m + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01")
     lsk = sum(g(x, "ls", 1) for x in ms); lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02"))
     summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
@@ -516,7 +511,7 @@ def spots_month(name, places):
                + (['The centre opened during these 12 months, so the first months are the opening intake and lift the averages.'] if g(ms[0], "op") == 0 else [])
                + ['Opening and Closing are permanent booked spots a week from Owna; casual days are added after Closing because they do not carry forward.',
                   f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.'], "Spots in and out: notes")
-    return head, TBL(f'{mo:%B %y}', 'Month', rows) + strip, nt
+    return head, TBL(f'{mo:%B %y}', 'Month', rows), nt
 def spots_block(name, places):
     hw, tw, nw = spots_week(name, places); hm, tm, nm = spots_month(name, places)
     body = (panes([("w", hw), ("m", hm)], "mk-status") + tabs([("w", "By week"), ("m", "By month")]) + panes([("w", tw), ("m", tm)]))
