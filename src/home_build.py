@@ -382,23 +382,28 @@ def occ_card():
         cap = places * 5; en, es, nn, ns = EN.E[name]; ca = EN.CAS[name]; today = 100 * (es + ca) / cap
         wk12 = [LASTMON - dt.timedelta(7 * i) for i in range(12)][::-1]; tot12, cas12 = occ_weeks(name, wk12)
         avg12 = 100 * (sum(tot12) / 12) / cap; casavg = sum(cas12) / 12
+        yv = [100 * t / cap for t in tot12]; slope = sum((i - 5.5) * (v - sum(yv) / 12) for i, v in enumerate(yv)) / sum((i - 5.5) ** 2 for i in range(12))
+        tr = "steady" if abs(slope) < 0.1 else f'{"rising" if slope > 0 else "falling"} {abs(slope):.1f} a week'
         fnow = fc_pct(name, TODAY); mo_now = dt.date.fromisoformat(OF["months"][0] + "-01")
-        status = (f'<b>{today:.1f}% today</b> · 12-week average <b>{avg12:.1f}%</b>' + (f' · finance forecast for {TODAY:%B} <b>{fnow:g}%</b>' if fnow is not None else '') + '.')
+        status = (f'<b>{today:.1f}% today</b> · 12-week average <b>{avg12:.1f}%</b>, {tr}' + (f' · finance forecast for {TODAY:%B} <b>{fnow:g}%</b>' if fnow is not None else '') + '.')
         # next 12 weeks from what Owna already holds
         m0 = TODAY + dt.timedelta((7 - TODAY.weekday()) % 7); W = [m0 + dt.timedelta(7 * i) for i in range(12)]
         F = defaultdict(lambda: [0.0, 0.0])
         for (c, p_, kk), (n, x) in MSP.items():
             if c == name and p_.startswith("fw "):
                 w = max(dt.date.fromisoformat(p_[3:]), m0); F[(w, kk)][0] += n; F[(w, kk)][1] += x
-        lsu = MSP.get((name, "now", "lsu"), (0, 0)); spots = es - ns; rows = ""; proj = []; sin = sout = ssch = 0
+        lsu = MSP.get((name, "now", "lsu"), (0, 0)); spots = es - ns; rows = ""; proj = []; early = []; sin = sout = ssch = 0
+        feb1 = dt.date(TODAY.year + (1 if TODAY.month > 2 else 0), 2, 1); wfeb = feb1 - dt.timedelta(feb1.weekday())      # the week 1 February falls in
         for w in W:
-            a_, b_, c_ = F[(w, "fst")][0], F[(w, "flo")][0], F[(w, "fls")][0]; spots += a_ - b_ - c_; sin += a_; sout += b_; ssch += c_
+            a_, b_, c_ = F[(w, "fst")][0], F[(w, "flo")][0], F[(w, "fls")][0]; u_ = lsu[0] if w == wfeb else 0
+            spots += a_ - b_ - c_ - u_; sin += a_; sout += b_; ssch += c_ + u_; c_ += u_
+            early.append(100 * (spots - (lsu[0] if w < wfeb else 0) + casavg) / cap)
             pc = 100 * (spots + casavg) / cap; proj.append(pc); f = fc_pct(name, w)
             z = lambda v, sg: "–" if not v else f"{sg}{v:g}"
-            rows += f'<tr><td>{w.day} {w:%b}</td><td class="pos">{z(a_, "+")}</td><td class="neg">{z(b_, "−")}</td><td class="neg">{z(c_, "−")}</td><td><b>{pc:.0f}%</b></td><td>{"" if f is None else f"{f:g}%"}</td></tr>'
-        end = proj[-1]; und = 100 * (spots - lsu[0] + casavg) / cap
+            rows += f'<tr><td>{w.day} {w:%b}</td><td class="pos">{z(a_, "+")}</td><td class="neg">{z(b_, "−")}</td><td class="neg">{z(c_, "−")}{"*" if u_ else ""}</td><td><b>{pc:.0f}%</b></td><td>{"" if f is None else f"{f:g}%"}</td></tr>'
+        end = proj[-1]; und = min(early) if lsu[0] else end; jan = [v for v, w in zip(proj, W) if w.month == 1]; janearly = [v for v, w in zip(early, W) if w.month == 1]
         Wd, H, L, R_, T, B = 340, 130, 26, 30, 10, 20
-        fl = [fc_pct(name, w) for w in W]; vals = proj + [v for v in fl if v is not None] + [avg12, und]; lo = (min(vals) // 10) * 10; hi = -(-max(vals) // 10) * 10
+        fl = [fc_pct(name, w) for w in W]; vals = proj + early + [v for v in fl if v is not None] + [avg12]; lo = (min(vals) // 10) * 10; hi = -(-max(vals) // 10) * 10
         X = lambda i: L + (Wd - L - R_) * i / 11; Y = lambda v: T + (H - T - B) * (hi - v) / (hi - lo)
         g = "".join(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{Wd-R_}" y2="{Y(v):.1f}" stroke="{INK}" stroke-width=".5" opacity=".15"/><text x="{L-4}" y="{Y(v)+3:.1f}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".6">{v:.0f}%</text>' for v in range(int(lo), int(hi) + 1, 10))
         g += f'<line x1="{L}" y1="{Y(avg12):.1f}" x2="{Wd-R_}" y2="{Y(avg12):.1f}" stroke="{INK}" stroke-width="1.3" stroke-dasharray="3 2.5" opacity=".7"/>'
@@ -407,14 +412,16 @@ def occ_card():
             d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}" + "".join(f" H{x:.1f} V{y:.1f}" for x, y in pts[1:])
             g += f'<path d="{d}" fill="none" stroke="#d9a400" stroke-width="2.2"/><text x="{Wd-R_+3}" y="{pts[-1][1] + (3 if abs(pts[-1][1] - Y(end)) > 10 else (-7 if pts[-1][1] <= Y(end) else 12)):.1f}" font-size="9" font-weight="800" fill="#b88a00">{fl[-1]:g}</text>'
         g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(proj))}" fill="none" stroke="{EARTH}" stroke-width="2.4"/><circle cx="{X(11):.1f}" cy="{Y(end):.1f}" r="3" fill="{EARTH}"/><text x="{Wd-R_+3}" y="{Y(end)-4:.1f}" font-size="9" font-weight="800" fill="{EARTH}">{end:.0f}</text>'
-        if lsu[0]: g += f'<line x1="{X(11):.1f}" y1="{Y(end):.1f}" x2="{X(11):.1f}" y2="{Y(und):.1f}" stroke="{RED}" stroke-width="1.6" stroke-dasharray="2 2"/><circle cx="{X(11):.1f}" cy="{Y(und):.1f}" r="3" fill="none" stroke="{RED}" stroke-width="1.6"/><text x="{Wd-R_+3}" y="{Y(und)+8:.1f}" font-size="9" font-weight="800" fill="{RED}">{und:.0f}</text>'
+        if lsu[0]: g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(early))}" fill="none" stroke="{RED}" stroke-width="1.4" stroke-dasharray="2.5 2.5" opacity=".8"/>'
         for i in (0, 4, 8, 11): g += f'<text x="{X(i):.1f}" y="{H-5}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{W[i].day} {W[i]:%b}</text>'
-        leg = (f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Known in Owna</span><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span>'
-               + (f'<span><i style="background:{RED}"></i>If undated school leavers go</span>' if lsu[0] else '') + '</div>')
-        n12 = (f'<div class="mk-status">On what Owna already holds, occupancy reaches <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}: {sin:g} starting, {sout:g} leaving, {ssch:g} leaving for school.'
-               + (f' A further <b>{lsu[0]:g} spots ({kids(lsu[1])})</b> are school leavers with no finish date; if they all go it is <b>{und:.0f}%</b>.' if lsu[0] else '') + '</div>'
+        leg = (f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Booked now, no new enrolments</span><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span>'
+               + (f'<span><i style="background:{RED}"></i>If undated school leavers go now</span>' if lsu[0] else '') + '</div>')
+        n12 = (f'<div class="mk-status">With <b>no new enrolments</b>, occupancy is <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}: {sin:g} spots starting, {sout:g} leaving, {ssch:g} leaving for school.'
+               + (f' That assumes the <b>{kids(lsu[1])} ({lsu[0]:g} spots)</b> leaving for school with no finish date stay for vacation care and go by {feb1.day} {feb1:%b}. If they go now, January is about <b>{sum(janearly)/len(janearly):.0f}%</b>, not {sum(jan)/len(jan):.0f}%.' if lsu[0] and jan else '')
+               + ' New enrolments come on top of this.</div>'
                f'<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>{leg}'
-               f'<table class="mk-t mk-fw"><tr><th>Week of</th><th>Starting</th><th>Leaving</th><th>School</th><th>Booked</th><th>Finance</th></tr>{rows}</table>')
+               f'<table class="mk-t mk-fw"><tr><th>Week of</th><th>Starting</th><th>Leaving</th><th>School</th><th>Booked</th><th>Finance</th></tr>{rows}</table>'
+               + (f'<p class="mk-foot">*Includes the {lsu[0]:g} spots of school leavers with no finish date in Owna, assumed gone by {feb1.day} {feb1:%b}.</p>' if lsu[0] else ''))
         # next 12 months: the finance forecast, in summary
         ms = [dt.date.fromisoformat(m + "-01") for m in OF["months"]]; fp = OF["pct"][name]; tg = OF["target_june"][name]
         lo2 = (min(fp + [avg12]) // 10) * 10; hi2 = -(-max(fp + [avg12, tg]) // 10) * 10; bw = (Wd - L - 8) / len(fp); Hh = 120
@@ -436,7 +443,7 @@ def occ_card():
                  + panes([("n", n12), ("y", m12), ("h", sb)], "", "o") + '</div></div>')
         ex += (f'<div class="mk-c {k}">' + notes(['<b>Today</b> is every child enrolled in Owna, including those not yet started, plus last week’s casual days, over licensed places × 5.',
                                                   '<b>12-week average</b> is Owna booked days, casual included, over the last 12 complete weeks.',
-                                                  '<b>Known in Owna</b> starts from children enrolled and started today and applies only what Owna already holds for each week: start dates, finish dates and school-leaver finish dates, plus the usual casual days. It assumes no new enrolments and no new notices.',
+                                                  '<b>Booked now, no new enrolments</b> starts from children enrolled and started today and applies only what Owna already holds for each week: start dates, finish dates and school-leaver finish dates, plus the usual casual days. It is a floor, not a forecast: it assumes no new enrolments and no new notices.', 'School leavers with no finish date in Owna are assumed to stay for vacation care and leave by 1 February. The dotted line shows occupancy if they left now.', 'The 12-week average is the level; "rising" or "falling" is the straight-line trend through those 12 weeks, in percentage points a week. The trend is not projected forward, because January’s school leavers break it every year.',
                                                   f'<b>Finance forecast</b> is the occupancy the finance team’s forecast uses to drive revenue ({OF["source"]}), % of long day care places by month. A reforecast is due after 14 December.',
                                                   'The two are measured slightly differently, so read the gap as a direction, not to the decimal.'], "Occupancy: notes")
                + sn + '</div>')
