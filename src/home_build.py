@@ -65,7 +65,7 @@ def mini(v, signed=False, col=None, W=120, H=20):
     g += f'<line x1="0" y1="{Y(0):.1f}" x2="{W}" y2="{Y(0):.1f}" stroke="{INK}" stroke-width=".6" opacity=".35"/>'
     return f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" class="mk-mini">{g}</svg>'
 PT_JS = "var c=this.closest('.mk-card'),g=this.parentNode.getAttribute('data-g'),v=this.getAttribute('data-v');c.querySelectorAll('.mk-pt[data-g='+g+'] button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')===v)});c.querySelectorAll('.mk-pv[data-g='+g+']').forEach(function(p){p.hidden=p.getAttribute('data-v')!==v})"
-def sowhat(head, dots): return f'<div class="mk-status">{head}</div>' + (('<ul class="mk-pts">' + "".join(f"<li>{d}</li>" for d in dots[:3]) + '</ul>') if dots else "")
+def sowhat(head, dots=()): return f'<div class="mk-status mk-h1">{head}</div>' + (('<ul class="mk-pts">' + "".join(f"<li>{d}</li>" for d in dots[:3]) + '</ul>') if dots else "")
 def plural(n, w): return f'{n:g} {w}' + ("" if n == 1 else "s")
 def brief_card():
     body = ""; ex = ""
@@ -148,7 +148,7 @@ def brief_card():
         netd = [ev(name, [d_], "st") - ev(name, [d_], "lo") - ev(name, [d_], "ls") for d_ in D10]
         rows += f'<tr class="tot"><td>Net movement (spots)</td><td>{mini(netd, True, W=76)}</td><td>{sgn(net_y) if net_y else "0"}</td><td>{sgn(nw) if nw else "0"}</td><td>{sgn(nu, ".1f")}</td><td class="mk-tr {ncls}">{"●" if ncls == "lvl" else "▲" if ncls == "up" else "▼"}</td></tr>'
         tbl = (f'<table class="mk-t mk-dwt"><tr><th></th><th>10 days</th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
-        thead = f'<b>Week so far:</b> net {sgn(nw) if nw else "0"} spots, against a usual {sgn(nu, ".1f")}.'
+        thead = f'<b>Week so far:</b> net {sgn(nw) if nw else "0"} spots; usual {sgn(nu, ".1f")}.'
         tmsg = sowhat(thead, [t for *_, t in sorted(tdots)[:3]] or ['Every step is at its usual pace.'])
         body += (f'<div class="mk-c {k}"><div class="mk-row">' + tabs([("u", "Coming up"), ("t", "Trend")], "d")
                  + panes([("u", lst), ("t", tmsg + tbl)], "", "d") + '</div></div>')
@@ -264,7 +264,8 @@ def pipe_week(name):
         wks, v, roll = wseries(name, code); S[code] = v
         rows += prow(lab, v, roll, sum(v[:-1]) / 12, col=SAGE, labs=wlabs(wks))
     we = LASTMON + dt.timedelta(6); a = sum(S["st"][:-1]) / 12
-    head = f'Started: <b>{S["st"][-1]:g} spots</b> last week, {trend(S["st"][-1], a)} the 12-week average of {a:.1f} a week.'
+    u_ = lambda c: sum(S[c][:-1]) / 12
+    head = sowhat(f'<b>Started: {S["st"][-1]:g} spots</b> last week; usual {a:.1f}.', [f'{l_}: {S[c][-1]:g}; usual {u_(c):.1f}.' for c, l_ in (("enq", "Enquiries"), ("tc", "Toured"), ("ec", "Enrolled"))])
     return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows), notes(PDEF)
 def pipe_month(name):
     ms = months12(name); g = mget(name); rows = ""; S = {}
@@ -272,7 +273,8 @@ def pipe_month(name):
         v = [g(m, code) for m in ms]; S[code] = v; avg = sum(v) / len(v)
         rows += prow(lab, v, [avg] * len(v), avg, col=SAGE, labs=mlabs(ms))
     mo = dt.date.fromisoformat(ms[-1] + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01"); a = sum(S["st"]) / len(ms)
-    head = f'Started: <b>{S["st"][-1]:g} spots</b> in {mo:%B}, {trend(S["st"][-1], a)} the 12-month average of {a:.1f} a month.'
+    u_ = lambda c: sum(S[c]) / len(ms)
+    head = sowhat(f'<b>Started: {S["st"][-1]:g} spots</b> in {mo:%B}; usual {a:.1f}.', [f'{l_}: {S[c][-1]:g}; usual {u_(c):.1f}.' for c, l_ in (("enq", "Enquiries"), ("tc", "Toured"), ("ec", "Enrolled"))])
     opened = ['Opening intake lifts the early averages.'] if g(ms[0], "op") == 0 else []
     return head, TBL(f'{mo:%B %y}', 'Month', rows), notes(PDEF + opened + [
                                                                           'Early bars are low: LineLeader began in 2026.'])
@@ -348,8 +350,10 @@ def conv_block(name):
     trows += step("Tour → application", "m1_m2", "2 working days after the tour")
     trows += step("Application → enrolled", "m2_m3", "5 working days")
     trows += step("Enrolled → started", "m3_m4", "the start date the family asked for")
-    timing = (f'<p class="mk-cap">How quickly we move each family on. Bars are each month’s typical wait or share; shorter waits and higher shares are better.</p>'
-              f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{span(rec)}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
+    spm = lambda code: (sp.get((last, code)) or (0, 0, None, None))[2]
+    timing = (sowhat(f'<b>First reply:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} within 24 hours.', [f'Tour follow-up in 2 days: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}.',
+                     f'Tour to application: {dys(spm("m1_m2"))} typical, {ml(last)}.', f'Application to enrolled: {dys(spm("m2_m3"))} typical.'])
+              + f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{span(rec)}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
     # ---- drop-outs: the same families, by the month they enquired, months old enough to judge
     c1, c2, c4, ls = G("c1"), G("c2"), G("c4"), G("loss")
     judged = [m for m in done if not (c4.get((m, "")) or (0, 0, 1))[2]]
@@ -372,8 +376,11 @@ def conv_block(name):
              + drow("Applied → enrolled", ec[0], fp[0], ec[1], fp[1], l2, fp[0] - ec[0] - l2)
              + drow("Enrolled → started", st[0], ec[0], st[1], ec[1], None, ec[0] - st[0])
              + drow("<b>Enquiry → enrolled</b>", ec[0], enq[0], ec[1], enq[1], noflag=bulky))
-    drops = (f'<p class="mk-cap">The same families followed from the month they enquired. Only months old enough to judge.</p>'
-             f'<table class="mk-t mk-cv"><tr><th>Moved on</th><th>{span(jr)}</th><th>{span(jb)}</th><th></th></tr>{drows}</table>')
+    steps_ = [("enquiry to tour booked", tb[0], enq[0]), ("tour booked to toured", tr[0], tp[0]), ("toured to applied", fp[0], tr[0]), ("applied to enrolled", ec[0], fp[0])]
+    wk_ = min([t for t in steps_ if t[2] >= 10], key=lambda t: t[1] / t[2], default=None)
+    drops = (sowhat(f'<b>{ec[0]:g} of {enq[0]:g}</b> enquiries enrolled, {span(jr)}.', ([f'Weakest: {wk_[0]}, {wk_[1]:g} of {wk_[2]:g}.'] if wk_ else [])
+                    + [f'After a tour: {lat[0]:g} lost, {oat[0]:g} still open.'] + ([f'{bk:g} of the enquiries were keyed in bulk.'] if bk else []))
+             + f'<table class="mk-t mk-cv"><tr><th>Moved on</th><th>{span(jr)}</th><th>{span(jb)}</th><th></th></tr>{drows}</table>')
     # ---- waiting now
     me1, me2 = G("me1"), G("me2"); tm = next((m for (m, k) in me1 if k == "today"), cur)
     now1 = me1.get((tm, "today")) or (0, 0, 0, 0); now2 = me2.get((tm, "")) or (0, 0, 0, 0)
@@ -386,8 +393,9 @@ def conv_block(name):
              + wrow("Applied, not yet enrolled", now1[2], now1[3], was1[2], ser(me1, 2), now1[2])
              + wrow("Enrolled, waiting to start", now2[0], now2[1], was2[0], ser(me2, 0), now2[0])
              + f'<tr><td>Gone quiet, not closed<div class="mk-of mk-wrap">60 days or more past a target</div></td><td><b>{now2[2]:g}</b></td><td></td><td>{was2[2]:g}</td></tr>')
-    waiting = (f'<p class="mk-cap">Families waiting on us or on a decision today. Bars are each month end; the outline is today.</p>'
-               f'<table class="mk-t mk-cv mk-cw"><tr><th>Waiting today</th><th>Families</th><th>Past target</th><th>End {ml(back)}</th></tr>{wrows}</table>')
+    waiting = (sowhat(f'<b>{now1[0]:g} toured</b>, no application; {now1[1]:g} past target.', [f'Applied, not yet enrolled: {now1[2]:g} ({now1[3]:g} past target).',
+                      f'Enrolled, waiting to start: {now2[0]:g}.', f'Gone quiet, never closed: {now2[2]:g}.'])
+               + f'<table class="mk-t mk-cv mk-cw"><tr><th>Waiting today</th><th>Families</th><th>Past target</th><th>End {ml(back)}</th></tr>{wrows}</table>')
     # ---- why families were lost (enquiries of the last six months)
     six = allm[-6:]; names = [("enquiry_m1", "Before a tour was booked"), ("m1_m2", "After the tour"), ("m2_m3", "After applying"), ("m3_m4", "Before starting")]
     why = ""; tot = norec = 0
@@ -398,8 +406,16 @@ def conv_block(name):
         if not r: continue
         n = sum(r.values()); tot += n; norec += r.get("no reason given", 0)
         why += notes([f'{k.capitalize()}: {v:g}' for k, v in sorted(r.items(), key=lambda kv: -kv[1])], f"{lab}: {n:g} lost")
-    why = (f'<p class="mk-cap">Families who enquired {span(six)} and were closed as lost, with the reason the office recorded.</p>' + (why or notes(["No families closed as lost."], "Lost"))
-           + (f'<p class="mk-foot">No reason given for {norec:g} of {tot:g}.</p>' if tot else ""))
+    allr = defaultdict(float); bystep = []
+    for code, lab in names:
+        n_ = 0
+        for (m, k2), v in ls.items():
+            if m in six and k2.startswith(code + "|"): allr[k2.split("|", 1)[1]] += v[0]; n_ += v[0]
+        if n_: bystep.append((n_, lab))
+    named = sorted(((v, k2) for k2, v in allr.items() if k2 != "no reason given"), reverse=True)
+    why = (sowhat(f'<b>{tot:g} families lost</b>, enquiries {span(six)}.', ([f'Most: {max(bystep)[1].lower()}, {max(bystep)[0]:g}.'] if bystep else [])
+                  + ([f'Top reason: {named[0][1]}, {named[0][0]:g}.'] if named else []) + ([f'No reason given: {norec:g} of {tot:g}.'] if tot else []))
+           + (why or notes(["No families closed as lost."], "Lost")))
     status = (f'<b>First reply:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} enquiries answered within 24 hours, {span(rec)}.<br>'
               f'<b>After a tour:</b> {S(c3, rec, 3):g} of {S(c3, rec, 2):g} families followed up within 2 working days.<br>'
               f'<b>Waiting today:</b> {now1[0]:g} toured with no application, {now1[1]:g} of them past target.')
@@ -412,7 +428,7 @@ def conv_card():
     FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
     for k, name, _ in CEN:
         st, tbl, nt = conv_block(name)
-        body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>{tbl}</div></div>'
+        body += f'<div class="mk-c {k}"><div class="mk-row">{tbl}</div></div>'
         ex += f'<div class="mk-c {k}">' + tabs([("a", "Notes"), ("b", "Cross-check by month")], "x") + panes([("a", nt), ("b", cohort_table(name, FJ))], "", "x") + '</div>'
     return card("Conversion", "", body, expand=ex)
 def tabs(labels, g="a"): return f'<div class="mk-pt" data-g="{g}" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
@@ -422,8 +438,7 @@ def pipe_card():
     for k, name, _ in CEN:
         hw, tw, nw = pipe_week(name); hm, tm, nm = pipe_month(name)
         ssvg, oth, all3 = src_svg(name)
-        body += (f'<div class="mk-c {k}"><div class="mk-row">{panes([("w", hw), ("m", hm)], "mk-status")}'
-                 + tabs([("w", "By week"), ("m", "By month")])
+        body += (f'<div class="mk-c {k}"><div class="mk-row">' + tabs([("w", "By week"), ("m", "By month")]) + panes([("w", hw), ("m", hm)])
                  + panes([("w", tw + waiting(name)), ("m", tm + waiting(name))]) + '</div></div>')
         ex += f'<div class="mk-c {k}">{panes([("w", nw), ("m", nm)])}</div>'
     return card("Pipeline", "", body, expand=ex)
@@ -458,9 +473,12 @@ def sources_card():
         judged = [(l, v) for l, v in named.items() if v[2] >= 8]
         best = max(judged, key=lambda kv: kv[1][3] / kv[1][2]) if judged else None
         worst = min([j for j in judged if j[1][2] >= 12], key=lambda kv: kv[1][3] / kv[1][2], default=None)
-        st = f'<b>{top[0]}</b> brings the most enquiries: {top[1][0]:g} of {tot12:g} in the last 12 weeks.'
-        if best: st += f' <b>{best[0]}</b> turns into enrolments best: {best[1][3]:g} of {best[1][2]:g} ({100*best[1][3]/best[1][2]:.0f}%).'
-        if worst and (not best or worst[0] != best[0]): st += f' <b>{worst[0]}</b> is weakest: {worst[1][3]:g} of {worst[1][2]:g} ({100*worst[1][3]/worst[1][2]:.0f}%).'
+        mhead = f'Most enquiries: <b>{top[0]}</b>, {top[1][0]:g} of {tot12:g}.'; mdots = []
+        if best: mdots.append(f'Enrols best: {best[0]}, {best[1][3]:g} of {best[1][2]:g} ({100*best[1][3]/best[1][2]:.0f}%).')
+        if worst and (not best or worst[0] != best[0]): mdots.append(f'Enrols least: {worst[0]}, {worst[1][3]:g} of {worst[1][2]:g} ({100*worst[1][3]/worst[1][2]:.0f}%).')
+        nr_ = R.get("Not recorded", [0])[0]
+        if nr_: mdots.append(f'Source not recorded: {nr_:g} of {tot12:g}.')
+        chead = 'Contact type: too few enquiries to compare.'; cdots = []
         order = sorted(R.items(), key=lambda kv: (-kv[1][0], -kv[1][2])); shown = [o for o in order if o[1][0] or o[1][1]][:8]; rest = [o for o in order if o not in shown]
         rows = ""
         for lab, (n12, p12, mat, enr) in shown:
@@ -475,11 +493,14 @@ def sources_card():
         crow = "".join(f'<tr><td>{lab}</td><td>{n:g}</td><td><b>{100*x/n:.0f}%</b><div class="mk-of">{x:g} of {n:g}</div></td></tr>' for lab, (n, x) in C if n)
         cj = [(lab, v) for lab, v in C if v[0] >= 8 and lab.lower() not in ("other", "not recorded", "unknown")]
         if cj:
-            st += f' By contact, <b>{cj[0][0].lower()}</b> converts best: {cj[0][1][1]:g} of {cj[0][1][0]:g} ({100*cj[0][1][1]/cj[0][1][0]:.0f}%)' + (f', <b>{cj[-1][0].lower()}</b> least ({100*cj[-1][1][1]/cj[-1][1][0]:.0f}%).' if len(cj) > 1 else '.')
+            chead = f'Converts best: <b>{cj[0][0]}</b>, {cj[0][1][1]:g} of {cj[0][1][0]:g} ({100*cj[0][1][1]/cj[0][1][0]:.0f}%).'
+            if len(cj) > 1: cdots.append(f'Converts least: {cj[-1][0]}, {cj[-1][1][1]:g} of {cj[-1][1][0]:g} ({100*cj[-1][1][1]/cj[-1][1][0]:.0f}%).')
+            un_ = sum(v[0] for lab, v in C if lab.lower() in ("other", "not recorded", "unknown")); al_ = sum(v[0] for _, v in C)
+            if un_: cdots.append(f'No contact type recorded: {un_:g} of {al_:g}.')
         cd = donut([(lab, v[0], DCOL[i % 7]) for i, (lab, v) in enumerate(sorted(C, key=lambda kv: -kv[1][0]))], sum(v[0] for _, v in C), "enquiries")
         ctbl = cd + f'<table class="mk-t mk-so"><tr><th>Contact type</th><th>Enquiries</th><th>Enrolled</th></tr>{crow}</table>'
         nr = R.get("Not recorded", [0, 0, 0, 0])
-        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>' + tabs([("m", "How they heard of us"), ("c", "How they got in touch")], "s") + panes([("m", '<p class="mk-cap">Which marketing brings families, and which of it enrols.</p>' + tbl), ("c", '<p class="mk-cap">Which door they used, and how well each one converts.</p>' + ctbl + '<p class="mk-foot">Enquiries since March that are old enough to judge, and the share enrolled today.</p>')], "", "s") + '</div></div>')
+        body += (f'<div class="mk-c {k}"><div class="mk-row">' + tabs([("m", "How they heard of us"), ("c", "How they got in touch")], "s") + panes([("m", sowhat(mhead, mdots) + tbl), ("c", sowhat(chead, cdots) + ctbl)], "", "s") + '</div></div>')
         ssvg, oth, all3 = src_svg(name)
         ex += (f'<div class="mk-c {k}">' + notes([
                                                   '<b>Enrolled:</b> share enrolled today, since March.', 'Only enquiries over 8 weeks old are judged.', 
@@ -502,7 +523,7 @@ def occ_card():
         yv = [100 * t / cap for t in tot12]; slope = sum((i - 5.5) * (v - sum(yv) / 12) for i, v in enumerate(yv)) / sum((i - 5.5) ** 2 for i in range(12))
         tr = "steady" if abs(slope) < 0.1 else f'{"rising" if slope > 0 else "falling"} {abs(slope):.1f} a week'
         fnow = fc_pct(name, TODAY); mo_now = dt.date.fromisoformat(OF["months"][0] + "-01")
-        status = (f'<b>{today:.1f}% today</b> · 12-week average <b>{avg12:.1f}%</b>, {tr}' + (f' · finance forecast for {TODAY:%B} <b>{fnow:g}%</b>' if fnow is not None else '') + '.')
+        ohead = f'<b>{today:.1f}% today</b>; 12-week average {avg12:.1f}%.'
         # next 12 weeks from what Owna already holds
         m0 = TODAY + dt.timedelta((7 - TODAY.weekday()) % 7); W = [m0 + dt.timedelta(7 * i) for i in range(12)]
         F = defaultdict(lambda: [0.0, 0.0])
@@ -533,10 +554,8 @@ def occ_card():
         for i in (0, 4, 8, 11): g += f'<text x="{X(i):.1f}" y="{H-5}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{W[i].day} {W[i]:%b}</text>'
         leg = (f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Booked now, no new enrolments</span><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span>'
                + (f'<span><i style="background:{RED}"></i>If undated school leavers go now</span>' if lsu[0] else '') + '</div>')
-        n12 = (f'<div class="mk-status">With <b>no new enrolments</b>, occupancy is <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}: {sin:g} spots starting, {sout:g} leaving, {ssch:g} leaving for school.'
-               + (f' That assumes the <b>{kids(lsu[1])} ({lsu[0]:g} spots)</b> leaving for school with no finish date stay for vacation care and go by {feb1.day} {feb1:%b}. If they go now, January is about <b>{sum(janearly)/len(janearly):.0f}%</b>, not {sum(jan)/len(jan):.0f}%.' if lsu[0] and jan else '')
-               + ' New enrolments come on top of this.</div>'
-               f'<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>{leg}')
+        n12 = (sowhat(ohead, [f'12-week trend: {tr}.' if tr == "steady" else f'12-week trend: {tr.replace(" a week", " points a week")}.', f'No new enrolments: <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}.', f'{sin:g} spots starting, {sout:g} leaving, {ssch:g} for school.'])
+               + f'<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>{leg}')
         wtab = (f'<table class="mk-t mk-fw"><tr><th>Week of</th><th>Starting</th><th>Leaving</th><th>School</th><th>Booked</th><th>Finance</th></tr>{rows}</table>'
                + (f'<p class="mk-foot">*Includes the {lsu[0]:g} spots of school leavers with no finish date in Owna, assumed gone by {feb1.day} {feb1:%b}.</p>' if lsu[0] else ''))
         # next 12 months: the finance forecast, in summary
@@ -559,13 +578,14 @@ def occ_card():
         g2 += f'<line x1="{L}" y1="{Y2(avg12):.1f}" x2="{Wd-8}" y2="{Y2(avg12):.1f}" stroke="{INK}" stroke-width="1.3" stroke-dasharray="3 2.5" opacity=".7"/>'
         xl = L + (len(fp) - 1) * bw + bw * .1; g2 += f'<line x1="{xl:.1f}" y1="{Y2(tg):.1f}" x2="{xl+bw*.8:.1f}" y2="{Y2(tg):.1f}" stroke="{SAGE}" stroke-width="2.4"/><text x="{xl+bw*.4:.1f}" y="{Y2(tg)-3:.1f}" font-size="9" font-weight="800" text-anchor="middle" fill="{SAGE}">{tg}</text>'
         low = min(fp); lowm = ms[fp.index(low)]
-        m12 = (f'<div class="mk-status">Finance forecast: <b>{fp[0]:g}%</b> in {ms[0]:%B}, a low of <b>{low:g}%</b> in {lowm:%B}, then <b>{fp[-1]:g}%</b> by {ms[-1]:%B}, against a 12-week average of {avg12:.0f}% and a {ms[-1]:%B} target of {tg}%.</div>'
+        m12 = (sowhat(f'<b>Finance forecast: {fp[-1]:g}%</b> by {ms[-1]:%B}; target {tg}%.', [f'{ms[0]:%B} {fp[0]:g}%; low of {low:g}% in {lowm:%B}.', f'12-week average today: {avg12:.0f}%.'])
+               +
                f'<svg viewBox="0 0 {Wd} {Hh}" class="mk-svg">{g2}</svg>'
                f'<div class="mk-leg"><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span><span><i style="background:{SAGE}"></i>Target</span></div>'
-               f'<p class="mk-foot">{OF["source"]}. It runs to {ms[-1]:%B %Y}. <b>FY28 is to be confirmed</b>: the finance team has not yet issued a month-by-month occupancy forecast beyond June.</p>')
+               f'<p class="mk-foot">{OF["source"]}, to {ms[-1]:%B %Y}. FY28 to be confirmed.</p>')
         sb, sn = spots_block(name, places)
-        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("n", "12 weeks"), ("w", "Week by week"), ("y", "12 months"), ("h", "History")], "o")
-                 + panes([("n", n12), ("w", wtab), ("y", m12), ("h", sb)], "", "o") + '</div></div>')
+        body += (f'<div class="mk-c {k}"><div class="mk-row">' + tabs([("n", "12 weeks"), ("w", "Week by week"), ("y", "12 months"), ("h", "History")], "o")
+                 + panes([("n", n12), ("w", sowhat(ohead) + wtab), ("y", m12), ("h", sb)], "", "o") + '</div></div>')
         ex += (f'<div class="mk-c {k}">' + tabs([("a", "Occupancy"), ("b", "Spots in and out"), ("c", "Who left")], "x") + panes([("a", notes(['<b>Today:</b> all enrolled in Owna, started or not.',
                                                   
                                                   
@@ -596,7 +616,7 @@ def spots_week(name, places):
     rows += prow("Casuals (days)", cas[11:], croll, sum(cas[11:-1]) / 12, col=SAGE, labs=wlabs(wks)) + lvl("Total booked", tot[-1], places, "incl. casuals")
     we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
     wk13 = wk24[11:]; lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
-    head = f'Net movement: <b>{sgn(nv[-1])} spots</b> last week, {trend(nv[-1], n12)} the 12-week average of {sgn(n12, ".1f")} a week.'
+    head = sowhat(f'<b>Net {sgn(nv[-1])} spots</b> last week; usual {sgn(n12, ".1f")}.', [f'Started {st:g}, left {lo:g}, left for school {ls:g}.'])
     nt = notes([f'<b>{we.day} {we:%b}:</b> +{st:g} started −{lo:g} left −{ls:g} school = <b>{sgn(st - lo - ls)}</b>.',
                 f'School leavers, 13 wks: {sum(S["ls"]):g} spots ({kids(lsk13)}).']
                + ([f'This week so far: {lsnow:g} more ({kids(lsknow)}).'] if lsnow else [])
@@ -620,7 +640,7 @@ def spots_month(name, places):
     mo = dt.date.fromisoformat(m + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01")
     lsk = sum(g(x, "ls", 1) for x in ms); lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02"))
     summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
-    head = f'Net movement: <b>{sgn(nv[-1])} spots</b> in {mo:%B}, {trend(nv[-1], navg)} the 12-month average of {sgn(navg, ".1f")} a month.'
+    head = sowhat(f'<b>Net {sgn(nv[-1])} spots</b> in {mo:%B}; usual {sgn(navg, ".1f")}.', [f'Started {g(m,"st"):g}, left {g(m,"lo"):g}, left for school {g(m,"ls"):g}.'])
     nt = notes([f'<b>{mo:%B}:</b> opening {g(m,"op"):g}, closing <b>{g(m,"cl"):g}</b>, net {sgn(nv[-1])}.',
                 f'+{g(m,"st"):g} started {"+" if dv[-1] >= 0 else "−"}{abs(dv[-1]):g} days −{g(m,"lo"):g} left −{g(m,"ls"):g} school.',
                 f'Day changes: {g(m,"xd"):g} added, {g(m,"fd"):g} dropped.',
@@ -634,7 +654,7 @@ def spots_month(name, places):
     return head, TBL(f'{mo:%B %y}', 'Month', rows), nt
 def spots_block(name, places):
     hw, tw, nw = spots_week(name, places); hm, tm, nm = spots_month(name, places)
-    body = (panes([("w", hw), ("m", hm)], "mk-status") + tabs([("w", "By week"), ("m", "By month")]) + panes([("w", tw), ("m", tm)]))
+    body = (tabs([("w", "By week"), ("m", "By month")]) + panes([("w", hw), ("m", hm)]) + panes([("w", tw), ("m", tm)]))
     return body, (panes([("w", nw), ("m", nm)]), who_left(name))
 def who_left(name):
     """Non-school leavers of the 13 weeks shown: rooms, time enrolled and recorded reason. Counts only, no names."""
@@ -861,11 +881,9 @@ def fix_card():
              ("Centre manager", "Owna", "Leavers with no reason recorded, last 13 weeks", n - rec)]
         tot = sum(g[3] for g in G); by = defaultdict(float)
         for o, _, _, v in G: by[o] += v
-        body += (f'<div class="mk-c {k}"><div class="mk-status"><b>{tot:g}</b> record{"" if tot == 1 else "s"} to fix: '
-                 + ", ".join(f'{v:g} for {"the centre manager" if o == "Centre manager" else o if o == "Kirsty" else "centre admin"}' for o, v in by.items()) + '.</div>'
-                 '<table class="mk-t mk-adm"><tr><th>What is missing or late</th><th>Owner</th><th>Open</th></tr>'
+        body += (f'<div class="mk-c {k}">' + sowhat(f'<b>{tot:g} record{"" if tot == 1 else "s"} to fix.</b>', [f'{o}: {v:g}.' for o, v in by.items()]) + '<table class="mk-t mk-adm"><tr><th>What is missing or late</th><th>Owner</th><th>Open</th></tr>'
                  + "".join(f'<tr><td>{lab}</td><td>{o}<div class="mk-of">{sysn}</div></td><td><b>{v:g}</b></td></tr>' for o, sysn, lab, v in G) + '</table>'
-                 + (f'<p class="mk-wait"><b>Entered late:</b> {bulk:g} enquiries in the last 13 weeks were keyed in bulk, so they are left out of the trend and the conversion rates.</p>' if bulk else '') + '</div>')
+                 + (f'<p class="mk-foot">Entered late: {bulk:g} enquiries keyed in bulk, last 13 weeks.</p>' if bulk else '') + '</div>')
         ex += (f'<div class="mk-c {k}">' + notes(['Same-day entry keeps the trend and rates true.'], "Entered late") + notes(['No orientation recorded (Kirsty; centre).',
                                                   'Feedback not entered after a tour (who ran it).', 'Applications not pulled in 5 days (admin).',
                                                   'School leavers, no finish date (centre admin).', 'Enquiries awaiting first contact (Kirsty).'], "Counts still to come")
@@ -898,7 +916,7 @@ EXTRA_CSS = f"""
 """
 
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
-EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
+EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-cv .mk-of{font-size:12px;opacity:.75} .mk-cv td{font-size:14px} .mk-cv th{font-size:12px} .mk-h1{margin-bottom:2px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
 EXTRA_CSS += " .mk-so td:first-child{white-space:normal} .mk-so .mk-of{display:block} .mk-fw td,.mk-fw th{padding:4px 3px;font-variant-numeric:tabular-nums} .mk-fw td:first-child{white-space:nowrap} .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+3),.mk-dwt th:nth-child(n+3){width:40px} .mk-dwt td:nth-child(2){width:80px;padding:3px 2px} .mk-dwt .mk-mini{margin:0} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 auto;font:inherit;font-weight:800;font-size:12.5px;padding:7px 3px;white-space:nowrap;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
