@@ -74,32 +74,56 @@ def brief_card():
         net_y = y("st") - y("lo") - y("ls")
         status = (f'<b>{DAY:%a} {DAY.day} {DAY:%b}:</b> {plural(y("enq"), "enquiry").replace("enquirys", "enquiries")}, {y("tc"):g} toured, {plural(y("pe"), "application")}, {y("ec"):g} enrolled. '
                   f'Net <b>{sgn(net_y) if net_y else "0"} spots</b>.')
-        # coming up
-        B = bookings(name); d7 = TODAY + dt.timedelta(7); d14 = TODAY + dt.timedelta(14)
-        cnt = lambda lo_, hi_: [sum(1 for w, t, *_ in B if lo_ <= w.date() < hi_ and t == typ) for typ in BKT]
-        c7 = cnt(TODAY, d7); later = sum(1 for w, *_ in B if w.date() >= d14); beyond = MSP.get((name, "now", "bkl"), (0, 0))[0]
-        up = (f'<div class="mk-sec">Coming up</div><div class="mk-status">Next 7 days: <b>{plural(c7[0], "tour")}</b>, <b>{plural(c7[1], "first orientation")}</b>, {plural(c7[2], "second orientation")}.</div>')
-        nxt = TODAY + dt.timedelta(1)
-        while nxt.weekday() > 4: nxt += dt.timedelta(1)
-        def item(w, typ, n, ages, exp):
-            o = odd(w, n, exp)
-            return (f'<li class="t{BKT[typ][1]}"><b>{w:%-I:%M} {"am" if w.hour < 12 else "pm"}</b> {BKT[typ][0]}<span> · {who(n, ages, exp, w)}</span>'
-                    + (f'<div class="mk-odd">⚠️ Check in LineLeader: {", ".join(o)}</div>' if o else "") + '</li>')
-        first = [x for x in B if x[0].date() == nxt]
-        lst = (f'<div class="mk-day mk-next">Next working day · {nxt:%a} {nxt.day} {nxt:%b}</div>'
-               + (f'<ul class="mk-bk">{"".join(item(*x) for x in first)}</ul>' if first else '<p class="mk-foot">Nothing booked.</p>'))
-        rest = ""; cur = None
-        for w, typ, n, ages, exp in B:
-            if w.date() <= nxt or w.date() >= d14: continue
-            if w.date() != cur:
-                if cur is not None: rest += '</ul>'
-                cur = w.date(); rest += f'<div class="mk-day">{w:%a} {w.day} {w:%b}</div><ul class="mk-bk">'
-            rest += item(w, typ, n, ages, exp)
-        if cur is not None: rest += '</ul>'
-        lst += '<div class="mk-day mk-next">Rest of the fortnight</div>' + (rest or '<p class="mk-foot">Nothing else booked.</p>')
-        if later or beyond: lst += f'<p class="mk-foot">After that: {later + beyond:g} more booked.</p>'
+        # coming up: the next 5 working days as an agenda, then a week-by-week snapshot
+        B = bookings(name); W5 = []; d_ = TODAY + dt.timedelta(1)
+        while len(W5) < 5:
+            if d_.weekday() < 5: W5.append(d_)
+            d_ += dt.timedelta(1)
+        in5 = [x for x in B if W5[0] <= x[0].date() <= W5[-1]]
+        c5 = [sum(1 for x in in5 if x[1] == typ) for typ in BKT]
+        up = (f'<div class="mk-sec">Coming up</div><div class="mk-status">Next 5 working days: <b>{plural(c5[0], "tour")}</b>, <b>{plural(c5[1], "first orientation")}</b>, {plural(c5[2], "second orientation")}.</div>')
+        cal = ""
+        for i, dd in enumerate(W5):
+            evs = [x for x in B if x[0].date() == dd]; items = ""
+            for w, typ, n, ages, exp in evs:
+                o = odd(w, n, exp)
+                items += (f'<div class="mk-ev t{BKT[typ][1]}"><div class="mk-et">{w:%-I:%M}<small>{"am" if w.hour < 12 else "pm"}</small></div>'
+                          f'<div class="mk-ed"><b>{BKT[typ][0]}</b><span>{who(n, ages, exp, w)}</span>' + (f'<em>⚠️ Check in LineLeader: {", ".join(o)}</em>' if o else "") + '</div></div>')
+            cal += (f'<div class="mk-cal{" first" if i == 0 else ""}"><div class="mk-cd"><span>{dd:%a}</span><b>{dd.day}</b><span>{dd:%b}</span></div>'
+                    f'<div class="mk-ce">{items or "<div class=mk-nil>No bookings</div>"}</div></div>')
+        leg = ('<div class="mk-leg sq"><span><i style="background:#6E8B57"></i>Tour</span><span><i style="background:#d9a400"></i>First orientation</span><span><i style="background:#A45823"></i>Second orientation</span></div>')
+        # beyond the 5 days: bookings by week
+        after = [x for x in B if x[0].date() > W5[-1]]; beyond = MSP.get((name, "now", "bkl"), (0, 0))[0]
+        snap = ""
+        if after or beyond:
+            w0 = W5[-1] + dt.timedelta(1); w0 += dt.timedelta((7 - w0.weekday()) % 7)      # the Monday after the 5 days
+            lastw = max((x[0].date() for x in after), default=w0); nw = max(((lastw - w0).days // 7) + 1, 1); nw = min(nw, 8)
+            cnt = [[0, 0, 0] for _ in range(nw)]; early = [0, 0, 0]
+            for w, typ, *_ in after:
+                i = (w.date() - w0).days // 7
+                if i < 0: early[BKT[typ][1]] += 1
+                elif i < nw: cnt[i][BKT[typ][1]] += 1
+            Wd, H, L, T, Bm = 340, 96, 4, 14, 26; cols = nw + (1 if beyond else 0); bw = (Wd - 2 * L) / max(cols, 4); hi = max([sum(c) for c in cnt] + [beyond, 1])
+            COL = ["#6E8B57", "#d9a400", "#A45823"]; g = f'<line x1="{L}" y1="{H-Bm}" x2="{Wd-L}" y2="{H-Bm}" stroke="{INK}" stroke-width=".8" opacity=".3"/>'
+            for i, c in enumerate(cnt):
+                x = L + i * bw + bw * .18; yy = H - Bm; ws = w0 + dt.timedelta(7 * i)
+                for j in range(3):
+                    hgt = (H - T - Bm) * c[j] / hi
+                    if c[j]: g += f'<rect x="{x:.1f}" y="{yy-hgt:.1f}" width="{bw*.64:.1f}" height="{hgt:.1f}" fill="{COL[j]}"/>'; yy -= hgt
+                if sum(c): g += f'<text x="{x+bw*.32:.1f}" y="{yy-3:.1f}" font-size="10" font-weight="800" text-anchor="middle" fill="{INK}">{sum(c)}</text>'
+                g += f'<text x="{x+bw*.32:.1f}" y="{H-13}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{ws.day} {ws:%b}</text>'
+            if beyond:
+                x = L + nw * bw + bw * .18; hgt = (H - T - Bm) * beyond / hi
+                g += (f'<rect x="{x:.1f}" y="{H-Bm-hgt:.1f}" width="{bw*.64:.1f}" height="{hgt:.1f}" fill="{INK}" opacity=".25"/><text x="{x+bw*.32:.1f}" y="{H-Bm-hgt-3:.1f}" font-size="10" font-weight="800" text-anchor="middle" fill="{INK}">{beyond:g}</text>'
+                      f'<text x="{x+bw*.32:.1f}" y="{H-13}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">later</text>')
+            g += f'<text x="{L}" y="{H-2}" font-size="8.5" fill="{INK}" opacity=".5">week starting</text>'
+            tot = len(after) + beyond
+            snap = (f'<div class="mk-sublbl">After that: {plural(tot, "booking")} by week</div><svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>'
+                    + (f'<p class="mk-foot">{sum(early)} more fall in the days before the first week shown.</p>' if sum(early) else ""))
+        else:
+            snap = '<p class="mk-foot">Nothing booked beyond these five days.</p>'
         ho = wk_tot(name, "o1", THISMON); hol = wk_tot(name, "o1", LASTMON)
-        lst += f'<p class="mk-wait"><b>Handed to the centre:</b> {plural(ho, "family").replace("familys", "families")} completed a first orientation this week ({hol:g} last week). From there the centre owns the family.</p>'
+        lst = cal + leg + snap + f'<p class="mk-wait"><b>Handed to the centre:</b> {plural(ho, "family").replace("familys", "families")} completed a first orientation this week ({hol:g} last week). From there the centre owns the family.</p>'
         # day, week and trend
         D10 = []; d_ = DAY
         while len(D10) < 10:
@@ -120,7 +144,7 @@ def brief_card():
         tbl = ('<div class="mk-sec">Day, week and trend</div>'
                f'<table class="mk-t mk-dwt"><tr><th></th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
         body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>{up}{lst}{tbl}</div></div>'
-        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> lists every tour and orientation booked in LineLeader for the next 14 days, by day and time, with the children’s ages and the start date the family asked for.',
+        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days, with the children’s ages and the start date the family asked for. The chart counts the bookings after that, by the week they fall in.',
                                                   'Billy holds no family or child names: it prompts, and the specifics are in LineLeader.',
                                                   f'The small bars under each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Admin for Kirsty to fix.',
                                                   f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
@@ -667,7 +691,7 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+2),.mk-dwt th:nth-child(n+2){width:52px} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+2),.mk-dwt th:nth-child(n+2){width:52px} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
