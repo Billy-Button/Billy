@@ -331,7 +331,7 @@ def conv_block(name):
     def row(lab, cap, bars, nr, dr, nb, db, lower=False, unit="on time"):
         cls, ar = cv_flag(nr, dr, nb, db, lower)
         few = '<div class="mk-of">too few to judge</div>' if dr < MIN_BASE else ""
-        return (f'<tr><td>{lab}<div class="mk-of mk-cap1">{cap}</div><div class="mk-spark">{bars}</div></td>'
+        return (f'<tr><td>{lab}<div class="mk-of mk-cap1">{cap}</div></td>'
                 f'<td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td><td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
     # ---- timing
     fc = G("fc"); fcm = G("fcm"); c3 = G("c3"); sp = G("spd")
@@ -348,14 +348,14 @@ def conv_block(name):
         return row(lab, cap, cv_bars([md(m) for m in d0], solid=NP, cur=md(cur), labs=LB), S(sp, rec, 1, code), S(sp, rec, 0, code), S(sp, bef, 1, code), S(sp, bef, 0, code))
     trows += step("Enquiry → tour booked", "enquiry_m1", "next working day")
     fus = lambda m: (100 * c3[(m, "")][3] / c3[(m, "")][2]) if c3.get((m, "")) and c3[(m, "")][2] else None
-    trows += row("Follow-up after the tour", "", cv_bars([fus(m) for m in d0], solid=NP, cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
+    trows += row("Follow-up after the tour", "within 2 working days", cv_bars([fus(m) for m in d0], solid=NP, cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
     trows += step("Tour → application", "m1_m2", "2 working days after the tour")
     trows += step("Application → enrolled", "m2_m3", "5 working days")
     trows += step("Enrolled → started", "m3_m4", "the start date the family asked for")
     spm = lambda code: (sp.get((rec[-1], code)) or (0, 0, None, None))[2]
     timing = (sowhat(f'<b>{since}:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} replies within 24 hours.', [f'Before: {S(fc, bef, 3):g} of {S(fc, bef, 0):g} ({pct(S(fc, bef, 3), S(fc, bef, 0))}), {span(bef)}.',
                      f'Tour follow-up: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}; before {pct(S(c3, bef, 3), S(c3, bef, 2))}.', f'Application to enrolled: {dys(spm("m2_m3"))} typical since.'])
-              + f'<table class="mk-t mk-cv"><tr><th>Typical wait · on time</th><th>{since}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
+              + f'<table class="mk-t mk-cv"><tr><th>Done within target</th><th>{since}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
     # ---- drop-outs: the same families, by the month they enquired, months old enough to judge
     c1, c2, c4, ls = G("c1"), G("c2"), G("c4"), G("loss")
     judged = [m for m in done if not (c4.get((m, "")) or (0, 0, 1))[2]]
@@ -365,7 +365,7 @@ def conv_block(name):
     def drow(lab, nr, dr, nb, db, lost=None, open_=None, noflag=False, extra=""):
         cls, ar = cv_flag(nr, dr, nb, db); 
         if noflag or early: cls, ar = "lvl", "●"
-        bits = ([f"{lost:g} lost"] if lost is not None else []) + ([f"{open_:g} still open"] if open_ is not None and open_ > 0 else []) + ([extra] if extra else []) + (["too few to judge"] if dr < MIN_BASE else [])
+        bits = ([f"{lost:g} lost"] if lost is not None else []) + ([f"{open_:g} still open"] if open_ is not None and open_ > 0 else []) + ([extra] if extra else [])
         return (f'<tr><td>{lab}<div class="mk-of mk-wrap">{" · ".join(bits)}</div></td><td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td>'
                 f'<td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
     A = lambda d, i: (S(d, jr, i), S(d, jb, i))
@@ -388,13 +388,13 @@ def conv_block(name):
     now1 = me1.get((tm, "today")) or (0, 0, 0, 0); now2 = me2.get((tm, "")) or (0, 0, 0, 0)
     back = bef[-1]; was1 = me1.get((back, "")) or (0, 0, 0, 0); was2 = me2.get((back, "")) or (0, 0, 0, 0)
     def wrow(lab, n, late, was, series, cur_v):
-        return (f'<tr><td>{lab}<div class="mk-spark">{cv_bars(series, solid=NP, cur=cur_v, labs=LB)}</div></td><td><b>{n:g}</b></td>'
+        return (f'<tr><td>{lab}</td><td><b>{n:g}</b></td>'
                 f'<td>{("<b style=color:" + RED + ">" + f"{late:g}" + "</b>") if late else "0"}</td><td>{was:g}</td></tr>')
     ser = lambda d, i: [(d.get((m, "")) or (0, 0, 0, 0))[i] for m in d0]
     wrows = (wrow("Toured, no application yet", now1[0], now1[1], was1[0], ser(me1, 0), now1[0])
              + wrow("Applied, not yet enrolled", now1[2], now1[3], was1[2], ser(me1, 2), now1[2])
              + wrow("Enrolled, waiting to start", now2[0], now2[1], was2[0], ser(me2, 0), now2[0])
-             + f'<tr><td>Gone quiet, not closed<div class="mk-of mk-wrap">60 days or more past a target</div></td><td><b>{now2[2]:g}</b></td><td></td><td>{was2[2]:g}</td></tr>')
+             + f'<tr><td>Gone quiet, not closed</td><td><b>{now2[2]:g}</b></td><td></td><td>{was2[2]:g}</td></tr>')
     waiting = (sowhat(f'<b>{now1[0]:g} toured</b>, no application; {now1[1]:g} past target.', [f'Applied, not yet enrolled: {now1[2]:g} ({now1[3]:g} past target).',
                       f'Enrolled, waiting to start: {now2[0]:g}.', f'Gone quiet, never closed: {now2[2]:g}.'])
                + f'<table class="mk-t mk-cv mk-cw"><tr><th>Waiting today</th><th>Families</th><th>Past target</th><th>End {ml(back)}</th></tr>{wrows}</table>')
