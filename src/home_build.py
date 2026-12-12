@@ -293,6 +293,7 @@ def cohort_table(name, FJ):
 CV = json.load(open(SRC / "kpi/conv.json"))
 CVD = defaultdict(dict)
 for g_, c_, m_, k_, a_, b_, x_, d_ in CV["rows"]: CVD[(c_, g_)][(m_, k_)] = (a_ or 0, b_ or 0, x_, d_)
+SINCE = "2026-12"   # the enrolment team restructure took effect 1 Dec 26: everything is read as since then against the six months before
 MIN_BASE, MIN_GAP = 20, 3   # no arrow unless the recent period has 20 families and the gap is worth 3 of them
 def cv_flag(nr, dr, nb, db, lower=False):
     if dr < MIN_BASE or not db: return "lvl", "●"
@@ -300,15 +301,15 @@ def cv_flag(nr, dr, nb, db, lower=False):
     if abs(gap) < MIN_GAP: return "lvl", "●"
     good = (gap > 0) != lower
     return ("up", "▲") if good else ("dn", "▼")
-def cv_bars(vals, solid=3, cur=None, W=160, H=24, labs=None):
+def cv_bars(vals, solid=0, cur=None, W=160, H=24, labs=None):
     """Monthly bars, the recent months solid; an outlined bar for the month to date."""
     allv = [v for v in vals + ([cur] if cur is not None else []) if v is not None]
     hi = max(allv + [1]) * 1.1; n = len(vals) + (1 if cur is not None else 0); bw = (W - 8) / n; g = ""
     for i, v in enumerate(vals + ([cur] if cur is not None else [])):
         if v is None: continue
         h = max((H - 4) * v / hi, 1.2); x = 4 + i * bw + bw * .15; last = cur is not None and i == n - 1
-        g += (f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="none" stroke="{SAGE}" stroke-width="1.2" stroke-dasharray="2 1.5"/>' if last else
-              f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="{SAGE}" opacity="{1 if i >= len(vals) - solid else .45}"/>')
+        g += (f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="{EARTH}" fill-opacity=".25" stroke="{EARTH}" stroke-width="1.2" stroke-dasharray="2 1.5"/>' if last else
+              f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="{EARTH if i >= len(vals) - solid else SAGE}" opacity="{1 if i >= len(vals) - solid else .5}"/>')
     if labs:
         g += f'<text x="4" y="{H+9}" font-size="8.5" fill="{INK}" opacity=".55">{labs[0]}</text><text x="{W-4-(bw if cur is not None else 0):.0f}" y="{H+9}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".9" font-weight="700">{labs[1]}</text>'
         return f'<svg viewBox="0 0 {W} {H+11}" class="mk-svg">{g}</svg>'
@@ -322,10 +323,11 @@ def dys(d): return "–" if d is None else "same day" if d < 0.5 else f"{d:g} da
 def conv_block(name):
     cur = f"{TODAY:%Y-%m}"; G = lambda g_: CVD[(name, g_)]
     allm = sorted({m for (m, k) in G("c1")}); done = [m for m in allm if m < cur]
-    rec, bef = done[-3:], done[:-3]
+    rec = [m for m in allm if m >= SINCE]; bef = [m for m in done if m < SINCE][-6:]; NP = len([m for m in done if m >= SINCE])
     ml = lambda m: f"{dt.date.fromisoformat(m + '-01'):%b}"
+    since = f"Since 1 {ml(SINCE)}"; d0 = [m for m in done if m >= bef[0]]
     span = lambda ms: ml(ms[0]) if len(ms) == 1 else f"{ml(ms[0])} to {ml(ms[-1])}"
-    curl = ml(cur) + " so far"; LB = (ml(done[0]), ml(done[-1]))
+    curl = ml(cur) + " so far"; LB = (ml(d0[0]), ml(d0[-1]))
     pct = lambda n, d: f"{100*n/d:.0f}%" if d else "–"
     def row(lab, cap, bars, nr, dr, nb, db, lower=False, unit="on time"):
         cls, ar = cv_flag(nr, dr, nb, db, lower)
@@ -337,32 +339,33 @@ def conv_block(name):
     S = lambda d, ms, i, k="": sum((d.get((m, k)) or (0, 0, 0, 0))[i] or 0 for m in ms)
     fcs = lambda m: (100 * fc[(m, "")][3] / fc[(m, "")][0]) if fc.get((m, "")) and fc[(m, "")][0] else None
     last = done[-1]
-    trows = row("First reply within 24 hours", f'Target: every enquiry · {ml(last)} typical wait {dur(fcm.get((last, ""), (None,))[0])}',
-                cv_bars([fcs(m) for m in done], cur=fcs(cur), labs=LB), S(fc, rec, 3), S(fc, rec, 0), S(fc, bef, 3), S(fc, bef, 0), unit="in time")
+    trows = row("First reply within 24 hours", f'Target: every enquiry<br>Typical wait: <b>{dur(fcm.get((rec[-1], ""), (None,))[0])}</b> since 1 {ml(SINCE)}; {dur(sorted(fcm.get((m, ""), (0,))[0] for m in bef)[len(bef) // 2])} before',
+                cv_bars([fcs(m) for m in d0], solid=NP, cur=fcs(cur), labs=LB), S(fc, rec, 3), S(fc, rec, 0), S(fc, bef, 3), S(fc, bef, 0), unit="in time")
     def step(lab, code, target):
         md = lambda m: (sp.get((m, code)) or (0, 0, None, None))[2]
-        c = sp.get((cur, code))
-        cap = f'Target: {target} · {ml(last)} typical {dys(md(last))}' + (f' · {curl} {dys(c[2])} ({c[0]:g})' if c and c[2] is not None else "")
-        return row(lab, cap, cv_bars([md(m) for m in done], cur=md(cur), labs=LB), S(sp, rec, 1, code), S(sp, rec, 0, code), S(sp, bef, 1, code), S(sp, bef, 0, code))
+        pv = sorted(x for x in (md(m) for m in bef) if x is not None); pre_t = pv[len(pv) // 2] if pv else None
+        qv = [x for x in (md(m) for m in rec) if x is not None]; post_t = qv[-1] if qv else None
+        cap = f'Target: {target}<br>Typical wait: <b>{dys(post_t)}</b> since 1 {ml(SINCE)}; {dys(pre_t)} before'
+        return row(lab, cap, cv_bars([md(m) for m in d0], solid=NP, cur=md(cur), labs=LB), S(sp, rec, 1, code), S(sp, rec, 0, code), S(sp, bef, 1, code), S(sp, bef, 0, code))
     trows += step("Enquiry → tour booked", "enquiry_m1", "next working day")
     fus = lambda m: (100 * c3[(m, "")][3] / c3[(m, "")][2]) if c3.get((m, "")) and c3[(m, "")][2] else None
-    trows += row("Follow-up after the tour", "Target: a call, email or text within 2 working days", cv_bars([fus(m) for m in done], cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
+    trows += row("Follow-up after the tour", "Target: a call, email or text within 2 working days", cv_bars([fus(m) for m in d0], solid=NP, cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
     trows += step("Tour → application", "m1_m2", "2 working days after the tour")
     trows += step("Application → enrolled", "m2_m3", "5 working days")
     trows += step("Enrolled → started", "m3_m4", "the start date the family asked for")
-    spm = lambda code: (sp.get((last, code)) or (0, 0, None, None))[2]
-    timing = (sowhat(f'<b>First reply:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} within 24 hours.', [f'Tour follow-up in 2 days: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}.',
-                     f'Tour to application: {dys(spm("m1_m2"))} typical, {ml(last)}.', f'Application to enrolled: {dys(spm("m2_m3"))} typical.'])
-              + f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{span(rec)}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
+    spm = lambda code: (sp.get((rec[-1], code)) or (0, 0, None, None))[2]
+    timing = (sowhat(f'<b>{since}:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} replies within 24 hours.', [f'Before: {S(fc, bef, 3):g} of {S(fc, bef, 0):g} ({pct(S(fc, bef, 3), S(fc, bef, 0))}), {span(bef)}.',
+                     f'Tour follow-up: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}; before {pct(S(c3, bef, 3), S(c3, bef, 2))}.', f'Application to enrolled: {dys(spm("m2_m3"))} typical since.'])
+              + f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{since}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
     # ---- drop-outs: the same families, by the month they enquired, months old enough to judge
     c1, c2, c4, ls = G("c1"), G("c2"), G("c4"), G("loss")
     judged = [m for m in done if not (c4.get((m, "")) or (0, 0, 1))[2]]
-    jr, jb = judged[-3:], judged[:-3]
+    jr = rec; jb = [m for m in judged if m < SINCE][-6:]; early = any((c4.get((m, "")) or (0, 0, 1))[2] for m in jr)
     lost_at = lambda ms, stp: sum(v[0] for (m, k), v in ls.items() if m in ms and k.startswith(stp + "|"))
     blk = G("blk"); bk = S(blk, jr, 0); enq_r = S(c1, jr, 0)
     def drow(lab, nr, dr, nb, db, lost=None, open_=None, noflag=False, extra=""):
         cls, ar = cv_flag(nr, dr, nb, db); 
-        if noflag: cls, ar = "lvl", "●"
+        if noflag or early: cls, ar = "lvl", "●"
         bits = ([f"{lost:g} lost"] if lost is not None else []) + ([f"{open_:g} still open"] if open_ is not None and open_ > 0 else []) + ([extra] if extra else []) + (["too few to judge"] if dr < MIN_BASE else [])
         return (f'<tr><td>{lab}<div class="mk-of mk-wrap">{" · ".join(bits)}</div></td><td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td>'
                 f'<td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
@@ -378,17 +381,17 @@ def conv_block(name):
              + drow("<b>Enquiry → enrolled</b>", ec[0], enq[0], ec[1], enq[1], noflag=bulky))
     steps_ = [("enquiry to tour booked", tb[0], enq[0]), ("tour booked to toured", tr[0], tp[0]), ("toured to applied", fp[0], tr[0]), ("applied to enrolled", ec[0], fp[0])]
     wk_ = min([t for t in steps_ if t[2] >= 10], key=lambda t: t[1] / t[2], default=None)
-    drops = (sowhat(f'<b>{ec[0]:g} of {enq[0]:g}</b> enquiries enrolled, {span(jr)}.', ([f'Weakest: {wk_[0]}, {wk_[1]:g} of {wk_[2]:g}.'] if wk_ else [])
-                    + [f'After a tour: {lat[0]:g} lost, {oat[0]:g} still open.'] + ([f'{bk:g} of the enquiries were keyed in bulk.'] if bk else []))
-             + f'<table class="mk-t mk-cv"><tr><th>Moved on</th><th>{span(jr)}</th><th>{span(jb)}</th><th></th></tr>{drows}</table>')
+    drops = (sowhat(f'<b>{ec[0]:g} of {enq[0]:g}</b> enquiries enrolled {since[0].lower() + since[1:]}, so far.', (['Too early to judge: families are still deciding.', f'Before: {ec[1]:g} of {enq[1]:g} enrolled ({pct(ec[1], enq[1])}), {span(jb)}.'] if early else ([f'Weakest: {wk_[0]}, {wk_[1]:g} of {wk_[2]:g}.'] if wk_ else []) + [f'After a tour: {lat[0]:g} lost, {oat[0]:g} still open.'])
+                    + ([f'{bk:g} of the enquiries were keyed in bulk.'] if bk else []))
+             + f'<table class="mk-t mk-cv"><tr><th>Moved on</th><th>{since}{"*" if early else ""}</th><th>{span(jb)}</th><th></th></tr>{drows}</table>' + (f'<p class="mk-foot">*So far: these families are still deciding, so no arrows yet.</p>' if early else ''))
     # ---- waiting now
     me1, me2 = G("me1"), G("me2"); tm = next((m for (m, k) in me1 if k == "today"), cur)
     now1 = me1.get((tm, "today")) or (0, 0, 0, 0); now2 = me2.get((tm, "")) or (0, 0, 0, 0)
-    back = done[-3] if len(done) >= 3 else done[0]; was1 = me1.get((back, "")) or (0, 0, 0, 0); was2 = me2.get((back, "")) or (0, 0, 0, 0)
+    back = bef[-1]; was1 = me1.get((back, "")) or (0, 0, 0, 0); was2 = me2.get((back, "")) or (0, 0, 0, 0)
     def wrow(lab, n, late, was, series, cur_v):
-        return (f'<tr><td>{lab}<div class="mk-spark">{cv_bars(series, cur=cur_v, labs=LB)}</div></td><td><b>{n:g}</b></td>'
+        return (f'<tr><td>{lab}<div class="mk-spark">{cv_bars(series, solid=NP, cur=cur_v, labs=LB)}</div></td><td><b>{n:g}</b></td>'
                 f'<td>{("<b style=color:" + RED + ">" + f"{late:g}" + "</b>") if late else "0"}</td><td>{was:g}</td></tr>')
-    ser = lambda d, i: [(d.get((m, "")) or (0, 0, 0, 0))[i] for m in done]
+    ser = lambda d, i: [(d.get((m, "")) or (0, 0, 0, 0))[i] for m in d0]
     wrows = (wrow("Toured, no application yet", now1[0], now1[1], was1[0], ser(me1, 0), now1[0])
              + wrow("Applied, not yet enrolled", now1[2], now1[3], was1[2], ser(me1, 2), now1[2])
              + wrow("Enrolled, waiting to start", now2[0], now2[1], was2[0], ser(me2, 0), now2[0])
@@ -420,7 +423,7 @@ def conv_block(name):
               f'<b>After a tour:</b> {S(c3, rec, 3):g} of {S(c3, rec, 2):g} families followed up within 2 working days.<br>'
               f'<b>Waiting today:</b> {now1[0]:g} toured with no application, {now1[1]:g} of them past target.')
     body = tabs([("t", "Timing"), ("d", "Drop-outs"), ("w", "Waiting"), ("y", "Why lost")], "cv") + panes([("t", timing), ("d", drops), ("w", waiting), ("y", why)], "", "cv")
-    nt = notes(['Arrows show only with 20+ families and a real gap.', 'A reply counts only if logged in LineLeader.',
+    nt = notes([f'Read as since 1 {dt.date.fromisoformat(SINCE + "-01"):%b}, when the team changed.', 'Arrows show only with 20+ families and a real gap.', 'A reply counts only if logged in LineLeader.',
                 'Days with 10+ enquiries keyed at once are left out.', 'Step targets are proposed, not yet confirmed.',
                 '“Typical” is the middle family: half waited longer.'])
     return status, body, nt
