@@ -119,12 +119,12 @@ def brief_card():
                       f'<text x="{x+bw*.32:.1f}" y="{H-13}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">later</text>')
             g += f'<text x="{L}" y="{H-2}" font-size="8.5" fill="{INK}" opacity=".5">week starting</text>'
             tot = len(after) + beyond
-            snap = (f'<div class="mk-sublbl">After that: {plural(tot, "booking")} by week</div><svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>'
+            snap = (f'<div class="mk-sublbl">Beyond the next 5 working days: {plural(tot, "booking")} by week</div><svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>'
                     + (f'<p class="mk-foot">{sum(early)} more fall in the days before the first week shown.</p>' if sum(early) else ""))
         else:
             snap = '<p class="mk-foot">Nothing booked beyond these five days.</p>'
         ho = wk_tot(name, "o1", THISMON); hol = wk_tot(name, "o1", LASTMON)
-        lst = cal + leg + snap; hand = f'<p class="mk-wait"><b>Handed to the centre:</b> {plural(ho, "family").replace("familys", "families")} completed a first orientation this week ({hol:g} last week). From there the centre owns the family.</p>'
+        lst = snap + leg + up + cal; hand = f'<p class="mk-wait"><b>Handed to the centre:</b> {plural(ho, "family").replace("familys", "families")} completed a first orientation this week ({hol:g} last week). From there the centre owns the family.</p>'
         # day, week and trend
         D10 = []; d_ = DAY
         while len(D10) < 10:
@@ -144,8 +144,8 @@ def brief_card():
         rows += f'<tr class="tot"><td>Net movement (spots)</td><td>{mini(netd, True, W=76)}</td><td>{sgn(net_y) if net_y else "0"}</td><td>{sgn(nw) if nw else "0"}</td><td>{sgn(nu, ".1f")}</td><td class="mk-tr {ncls}">{"●" if ncls == "lvl" else "▲" if ncls == "up" else "▼"}</td></tr>'
         tbl = (f'<table class="mk-t mk-dwt"><tr><th></th><th>10 days</th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
         body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("u", "Coming up"), ("t", "Trend")], "d")
-                 + panes([("u", up + lst), ("t", tbl + hand)], "", "d") + '</div></div>')
-        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days. Each booking shows the children’s ages and the start date the family asked for. The chart counts the bookings after that, by the week they fall in.',
+                 + panes([("u", lst), ("t", tbl + hand)], "", "d") + '</div></div>')
+        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days. Each booking shows the children’s ages and the start date the family asked for. The chart above it counts the bookings beyond those 5 days, by the week they fall in.',
                                                   'Billy holds no family or child names: it prompts, and the specifics are in LineLeader.',
                                                   f'The small bars beside each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Data fixes for Kirsty to fix.',
                                                   f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
