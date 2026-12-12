@@ -239,7 +239,7 @@ def prow(lab, v, line, avg, lower=False, signed=False, col=None, labs=None):
     f = sgn if signed else (lambda x, ff="g": format(x, ff))
     return f'<tr><td>{lab}<div class="mk-spark">{spark(v, line, None if signed else col, labs)}</div></td><td><b>{f(last)}</b></td><td>{f(avg, ".1f")}</td><td class="mk-tr {cls}">{arr}</td></tr>'
 def lvl(lab, spots, places, small=""): return f'<tr class="mk-lvl"><td>{lab}{" <small>"+small+"</small>" if small else ""}</td><td colspan="3"><b>{spots:.0f}</b> · {100*spots/(places*5):.1f}%</td></tr>'
-def nolvl(lab): return f'<tr class="mk-lvl"><td>{lab}<div class="mk-none">by month only</div></td><td colspan="3">–</td></tr>'
+def nolvl(lab): return ""   # weekly view: Opening, Closing and day changes exist by month only, so the row is left out
 def wlabs(wks): return [f"{(w_ + dt.timedelta(6)).day} {(w_ + dt.timedelta(6)):%b}" for w_ in wks]
 def months12(name):
     cur = f"{DAY:%Y-%m}"
@@ -332,31 +332,31 @@ def conv_block(name):
     def row(lab, cap, bars, nr, dr, nb, db, lower=False, unit="on time"):
         cls, ar = cv_flag(nr, dr, nb, db, lower)
         few = '<div class="mk-of">too few to judge</div>' if dr < MIN_BASE else ""
-        return (f'<tr><td>{lab}<div class="mk-of mk-wrap">{cap}{" · too few to judge" if dr < MIN_BASE else ""}</div><div class="mk-spark">{bars}</div></td>'
+        return (f'<tr><td>{lab}<div class="mk-of mk-cap1">{cap}</div><div class="mk-spark">{bars}</div></td>'
                 f'<td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td><td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
     # ---- timing
     fc = G("fc"); fcm = G("fcm"); c3 = G("c3"); sp = G("spd")
     S = lambda d, ms, i, k="": sum((d.get((m, k)) or (0, 0, 0, 0))[i] or 0 for m in ms)
     fcs = lambda m: (100 * fc[(m, "")][3] / fc[(m, "")][0]) if fc.get((m, "")) and fc[(m, "")][0] else None
     last = done[-1]
-    trows = row("First reply within 24 hours", f'Target: every enquiry<br>Typical wait: <b>{dur(fcm.get((rec[-1], ""), (None,))[0])}</b> since 1 {ml(SINCE)}; {dur(sorted(fcm.get((m, ""), (0,))[0] for m in bef)[len(bef) // 2])} before',
+    trows = row("First reply within 24 hours", f'<b>{dur(fcm.get((rec[-1], ""), (None,))[0])}</b> now · {dur(sorted(fcm.get((m, ""), (0,))[0] for m in bef)[len(bef) // 2])} before',
                 cv_bars([fcs(m) for m in d0], solid=NP, cur=fcs(cur), labs=LB), S(fc, rec, 3), S(fc, rec, 0), S(fc, bef, 3), S(fc, bef, 0), unit="in time")
     def step(lab, code, target):
         md = lambda m: (sp.get((m, code)) or (0, 0, None, None))[2]
         pv = sorted(x for x in (md(m) for m in bef) if x is not None); pre_t = pv[len(pv) // 2] if pv else None
         qv = [x for x in (md(m) for m in rec) if x is not None]; post_t = qv[-1] if qv else None
-        cap = f'Target: {target}<br>Typical wait: <b>{dys(post_t)}</b> since 1 {ml(SINCE)}; {dys(pre_t)} before'
+        cap = f'<b>{dys(post_t)}</b> now · {dys(pre_t)} before'
         return row(lab, cap, cv_bars([md(m) for m in d0], solid=NP, cur=md(cur), labs=LB), S(sp, rec, 1, code), S(sp, rec, 0, code), S(sp, bef, 1, code), S(sp, bef, 0, code))
     trows += step("Enquiry → tour booked", "enquiry_m1", "next working day")
     fus = lambda m: (100 * c3[(m, "")][3] / c3[(m, "")][2]) if c3.get((m, "")) and c3[(m, "")][2] else None
-    trows += row("Follow-up after the tour", "Target: a call, email or text within 2 working days", cv_bars([fus(m) for m in d0], solid=NP, cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
+    trows += row("Follow-up after the tour", "", cv_bars([fus(m) for m in d0], solid=NP, cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
     trows += step("Tour → application", "m1_m2", "2 working days after the tour")
     trows += step("Application → enrolled", "m2_m3", "5 working days")
     trows += step("Enrolled → started", "m3_m4", "the start date the family asked for")
     spm = lambda code: (sp.get((rec[-1], code)) or (0, 0, None, None))[2]
     timing = (sowhat(f'<b>{since}:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} replies within 24 hours.', [f'Before: {S(fc, bef, 3):g} of {S(fc, bef, 0):g} ({pct(S(fc, bef, 3), S(fc, bef, 0))}), {span(bef)}.',
                      f'Tour follow-up: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}; before {pct(S(c3, bef, 3), S(c3, bef, 2))}.', f'Application to enrolled: {dys(spm("m2_m3"))} typical since.'])
-              + f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{since}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
+              + f'<table class="mk-t mk-cv"><tr><th>Typical wait · on time</th><th>{since}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
     # ---- drop-outs: the same families, by the month they enquired, months old enough to judge
     c1, c2, c4, ls = G("c1"), G("c2"), G("c4"), G("loss")
     judged = [m for m in done if not (c4.get((m, "")) or (0, 0, 1))[2]]
@@ -425,7 +425,8 @@ def conv_block(name):
     body = tabs([("t", "Timing"), ("d", "Drop-outs"), ("w", "Waiting"), ("y", "Why lost")], "cv") + panes([("t", timing), ("d", drops), ("w", waiting), ("y", why)], "", "cv")
     nt = notes([f'Read as since 1 {dt.date.fromisoformat(SINCE + "-01"):%b}, when the team changed.', 'Arrows show only with 20+ families and a real gap.', 'A reply counts only if logged in LineLeader.',
                 'Days with 10+ enquiries keyed at once are left out.', 'Step targets are proposed, not yet confirmed.',
-                '“Typical” is the middle family: half waited longer.'])
+                '“Typical” is the middle family: half waited longer.', 'A grey dot means too few families to judge.'])
+    nt += notes(['Tour booked: the next working day.', 'Follow-up: 2 working days after the tour.', 'Application: 2 working days after the tour.', 'Enrolled: 5 working days after applying.', 'Started: the date the family asked for.'], "Targets (proposed)")
     return status, body, nt
 def conv_card():
     FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
@@ -919,7 +920,7 @@ EXTRA_CSS = f"""
 """
 
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
-EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-cv .mk-of{font-size:12px;opacity:.75} .mk-cv td{font-size:14px} .mk-cv th{font-size:12px} .mk-h1{margin-bottom:2px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
+EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-cv .mk-of{font-size:12px;opacity:.75} .mk-cap1{white-space:nowrap} .mk-cv th{white-space:nowrap} .mk-cv td{font-size:14px} .mk-cv th{font-size:12px} .mk-h1{margin-bottom:2px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
 EXTRA_CSS += " .mk-so td:first-child{white-space:normal} .mk-so .mk-of{display:block} .mk-fw td,.mk-fw th{padding:4px 3px;font-variant-numeric:tabular-nums} .mk-fw td:first-child{white-space:nowrap} .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+3),.mk-dwt th:nth-child(n+3){width:40px} .mk-dwt td:nth-child(2){width:80px;padding:3px 2px} .mk-dwt .mk-mini{margin:0} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 auto;font:inherit;font-weight:800;font-size:12.5px;padding:7px 3px;white-space:nowrap;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
