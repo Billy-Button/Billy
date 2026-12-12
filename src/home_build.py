@@ -223,8 +223,7 @@ def spark(v, line, col, labs=None, W=160, H=26, solid=None, pale=()):
         if not x: continue
         y0, y1 = sorted((Y(x), Y(0)))
         g += f'<rect x="{L+i*bw+bw*.15:.1f}" y="{y0:.1f}" width="{bw*.7:.1f}" height="{max(y1-y0,1):.1f}" rx="2" fill="{col if col else (SAGE if x > 0 else RED)}" opacity="{.2 if i in pale else 1 if i == solid else .55}"/>'
-    d = " ".join(f"{'M' if i==0 else 'L'}{L+i*bw+bw/2:.1f},{Y(r):.1f}" for i, r in enumerate(line))
-    g += f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="1.4" stroke-dasharray="3 2.5" opacity=".75"/>'
+    if lo >= 0: g += f'<line x1="{L}" y1="{Y(0)+.6:.1f}" x2="{W-R}" y2="{Y(0)+.6:.1f}" stroke="{INK}" stroke-width=".7" opacity=".3"/>'
     if labs:
         for i, anc in ((0, "start"), (n // 2, "middle"), (n - 1, "end")):
             x = L if i == 0 else W - R if i == n - 1 else L + i * bw + bw / 2
@@ -422,19 +421,78 @@ def conv_block(name):
     status = (f'<b>First reply:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} enquiries answered within 24 hours, {span(rec)}.<br>'
               f'<b>After a tour:</b> {S(c3, rec, 3):g} of {S(c3, rec, 2):g} families followed up within 2 working days.<br>'
               f'<b>Waiting today:</b> {now1[0]:g} toured with no application, {now1[1]:g} of them past target.')
+    # ---------- pictures first; the tables and lists sit behind More
+    PAL = "#b9c8ab"; sl = since[0].lower() + since[1:]
+    def fmtd(d):
+        if d is None: return "–"
+        if d < 0.02: return "same day"
+        if d < 0.96: return f"{d*24:.0f} hrs"
+        if abs(d - 1) < 0.05: return "1 day"
+        return f"{d:.0f} days" if d >= 10 else f"{d:.1f}".rstrip("0").rstrip(".") + " days"
+    def waits_svg(items):
+        cap = min(max([v for it in items for v in it[1:3] if v is not None] + [7]), 45.0)
+        Wd, RH, L = 340, 56, 2; X = lambda d: L + (Wd - 96) * min(d, cap) / cap; g = ""
+        for i, (lab, nw_, bf_, tg_) in enumerate(items):
+            y = i * RH
+            g += f'<text x="{L}" y="{y+12}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>'
+            tx = X(tg_) if tg_ is not None else 0
+            for v, yy, h, col, bold in ((bf_, y + 19, 8, PAL, False), (nw_, y + 31, 11, EARTH, True)):
+                if v is None: g += f'<text x="{L}" y="{yy+h-1}" font-size="10.5" fill="{INK}" opacity=".5">none yet</text>'; continue
+                w = max(X(v) - L, 3)
+                g += f'<rect x="{L}" y="{yy}" width="{w:.1f}" height="{h}" rx="2.5" fill="{col}"/>'
+                if v > cap: g += f'<path d="M{L+w-9},{yy+h+1} l5,-{h+2} M{L+w-5},{yy+h+1} l5,-{h+2}" stroke="#fff" stroke-width="1.6"/>'
+                g += f'<text x="{max(L+w, tx)+6:.1f}" y="{yy+h-(0.5 if bold else 0)}" font-size="{12 if bold else 10.5}" font-weight="{800 if bold else 500}" fill="{INK}" opacity="{1 if bold else .65}">{fmtd(v)}</text>'
+            if tg_ is not None: g += f'<line x1="{X(tg_):.1f}" y1="{y+16}" x2="{X(tg_):.1f}" y2="{y+45}" stroke="{INK}" stroke-width="1.2" stroke-dasharray="2 2"/>'
+        return f'<svg viewBox="0 0 {Wd} {len(items)*RH}" class="mk-svg">{g}</svg>'
+    fmed = lambda ms: (lambda v: v[len(v) // 2] if v else None)(sorted(x for x in (fcm.get((m, ""), (None,))[0] for m in ms) if x is not None and x >= 0))
+    smed = lambda code, ms: (lambda v: v[len(v) // 2] if v else None)(sorted(x for x in ((sp.get((m, code)) or (0, 0, None))[2] for m in ms) if x is not None))
+    snow = lambda code: next((x for x in ((sp.get((m, code)) or (0, 0, None))[2] for m in rec[::-1]) if x is not None), None)
+    fnow_ = fcm.get((rec[-1], ""), (None,))[0]
+    items = [("First reply to an enquiry", None if fnow_ is None or fnow_ < 0 else fnow_ / 1440, None if fmed(bef) is None else fmed(bef) / 1440, 1),
+             ("Enquiry → tour booked", snow("enquiry_m1"), smed("enquiry_m1", bef), 1), ("Tour → application", snow("m1_m2"), smed("m1_m2", bef), 2),
+             ("Application → enrolled", snow("m2_m3"), smed("m2_m3", bef), 7), ("Enrolled → started", snow("m3_m4"), smed("m3_m4", bef), None)]
+    leg2 = (f'<div class="mk-leg sq"><span><i style="background:{EARTH}"></i>{since}</span><span><i style="background:{PAL}"></i>{span(bef)}</span>'
+            f'<span><i class="dash" style="width:10px"></i>Target</span></div>')
+    timing_t = timing[timing.index("<table"):]; drops_t = drops[drops.index("<table"):]; why_l = why[why.index('<div class="mk-notes"'):] if 'class="mk-notes"' in why else ""
+    timing = (sowhat(f'<b>{since}:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} replies within 24 hours.', [f'Before: {S(fc, bef, 3):g} of {S(fc, bef, 0):g} ({pct(S(fc, bef, 3), S(fc, bef, 0))}).',
+                     f'Tour follow-up in 2 days: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}; before {pct(S(c3, bef, 3), S(c3, bef, 2))}.'])
+              + '<div class="mk-sublbl">Typical wait at each step</div>' + waits_svg(items) + leg2)
+    def funnel_svg(rows_):
+        Wd, RH, LX = 340, 38, 84; BW = Wd - LX - 74; g = ""
+        for i, (lab, b_, n_) in enumerate(rows_):
+            y = i * RH; pb = b_ / rows_[0][1] if rows_[0][1] else 0; pn = n_ / rows_[0][2] if rows_[0][2] else 0
+            g += f'<text x="0" y="{y+17}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>'
+            g += f'<rect x="{LX}" y="{y+6}" width="{max(BW*pb,2):.1f}" height="12" rx="2.5" fill="{PAL}"/><text x="{LX+max(BW*pb,2)+6:.1f}" y="{y+16}" font-size="11.5" fill="{INK}"><tspan font-weight="800">{100*pb:.0f}%</tspan><tspan opacity=".6"> · {b_:g}</tspan></text>'
+            g += f'<rect x="{LX}" y="{y+21}" width="{max(BW*pn,2):.1f}" height="7" rx="2" fill="{EARTH}"/><text x="{LX+max(BW*pn,2)+6:.1f}" y="{y+28}" font-size="10.5" fill="{EARTH}" font-weight="700">{100*pn:.0f}% · {n_:g}</text>'
+        return f'<svg viewBox="0 0 {Wd} {len(rows_)*RH}" class="mk-svg">{g}</svg>'
+    fr = [("Enquiries", enq[1], enq[0]), ("Tour booked", tb[1], tb[0]), ("Toured", tr[1], tr[0]), ("Applied", fp[1], fp[0]), ("Enrolled", ec[1], ec[0]), ("Started", st[1], st[0])]
+    drops = (sowhat(f'<b>Before:</b> {ec[1]:g} of {enq[1]:g} enquiries enrolled ({pct(ec[1], enq[1])}).', [f'{since}: {ec[0]:g} of {enq[0]:g} so far' + ('; too early to judge.' if early else '.')])
+             + '<div class="mk-sublbl">Of every 100 enquiries, how many reach each step</div>' + funnel_svg(fr)
+             + f'<div class="mk-leg sq"><span><i style="background:{PAL}"></i>{span(jb)}</span><span><i style="background:{EARTH}"></i>{since}{", so far" if early else ""}</span></div>')
+    def tile(n, lab, late=None, was=None):
+        return (f'<div class="mk-tile"><b>{n:g}</b><span>{lab}</span>' + (f'<em class="late">{late:g} past target</em>' if late else '')
+                + (f'<em>{was:g} at end {ml(back)}</em>' if was is not None else '') + '</div>')
+    waiting_t = waiting[waiting.index("<table"):]
+    waiting = (sowhat(f'<b>{now1[0] + now1[2] + now2[0]:g} families</b> are waiting today.', [f'{now1[1] + now1[3] + now2[1]:g} of them are past the target for their step.'])
+               + '<div class="mk-tiles">' + tile(now1[0], "Toured, no application yet", now1[1], was1[0]) + tile(now1[2], "Applied, not yet enrolled", now1[3], was1[2])
+               + tile(now2[0], "Enrolled, waiting to start", now2[1], was2[0]) + tile(now2[2], "Gone quiet, never closed", None, was2[2]) + '</div>')
+    top = sorted(allr.items(), key=lambda kv: -kv[1])[:6]; mx = max([v for _, v in top] + [1])
+    whybars = "".join(f'<div class="mk-hb2"><span>{k_.capitalize()}</span><u><i style="width:{100*v/mx:.0f}%;background:{"#b7b0a8" if k_ == "no reason given" else EARTH}"></i></u><b>{v:g}</b></div>' for k_, v in top)
+    why = (sowhat(f'<b>{tot:g} families lost</b>, enquiries {span(six)}.', ([f'Most were lost {max(bystep)[1].lower()}: {max(bystep)[0]:g}.'] if bystep else []))
+           + '<div class="mk-sublbl">Reason the office recorded</div>' + (whybars or '<p class="mk-foot">None recorded.</p>'))
     body = tabs([("t", "Timing"), ("d", "Drop-outs"), ("w", "Waiting"), ("y", "Why lost")], "cv") + panes([("t", timing), ("d", drops), ("w", waiting), ("y", why)], "", "cv")
     nt = notes([f'Read as since 1 {dt.date.fromisoformat(SINCE + "-01"):%b}, when the team changed.', 'Arrows show only with 20+ families and a real gap.', 'A reply counts only if logged in LineLeader.',
                 'Days with 10+ enquiries keyed at once are left out.', 'Step targets are proposed, not yet confirmed.',
                 '“Typical” is the middle family: half waited longer.', 'A grey dot means too few families to judge.'])
     nt += notes(['Tour booked: the next working day.', 'Follow-up: 2 working days after the tour.', 'Application: 2 working days after the tour.', 'Enrolled: 5 working days after applying.', 'Started: the date the family asked for.'], "Targets (proposed)")
-    return status, body, nt
+    return (timing_t, drops_t + waiting_t, why_l), body, nt
 def conv_card():
     FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
     for k, name, _ in CEN:
         st, tbl, nt = conv_block(name)
         body += f'<div class="mk-c {k}"><div class="mk-row">{tbl}</div></div>'
-        ex += f'<div class="mk-c {k}">' + tabs([("a", "Notes"), ("b", "Cross-check by month")], "x") + panes([("a", nt), ("b", cohort_table(name, FJ))], "", "x") + '</div>'
-    return card("Conversion", "", body, expand=ex)
+        ex += f'<div class="mk-c {k}">' + tabs([("o", "On time"), ("s", "Steps"), ("l", "Lost"), ("a", "Notes"), ("b", "Months")], "x") + panes([("o", st[0]), ("s", st[1]), ("l", st[2] or '<p class="mk-foot">No families closed as lost.</p>'), ("a", nt), ("b", cohort_table(name, FJ))], "", "x") + '</div>'
+    return card("Conversion", "", body, expand=ex, tog="More")
 def tabs(labels, g="a"): return f'<div class="mk-pt" data-g="{g}" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
 def panes(parts, cls="", g="a"): return "".join(f'<div class="mk-pv {cls}" data-g="{g}" data-v="{v}"{"" if i == 0 else " hidden"}>{h}</div>' for i, (v, h) in enumerate(parts))
 def pipe_card():
@@ -544,22 +602,24 @@ def occ_card():
             z = lambda v, sg: "–" if not v else f"{sg}{v:g}"
             rows += f'<tr><td>{w.day} {w:%b}</td><td class="pos">{z(a_, "+")}</td><td class="neg">{z(b_, "−")}</td><td class="neg">{z(c_, "−")}{"*" if u_ else ""}</td><td><b>{pc:.0f}%</b></td><td>{"" if f is None else f"{f:g}%"}</td></tr>'
         end = proj[-1]; und = min(early) if lsu[0] else end; jan = [v for v, w in zip(proj, W) if w.month == 1]; janearly = [v for v, w in zip(early, W) if w.month == 1]
-        Wd, H, L, R_, T, B = 340, 130, 26, 30, 10, 20
-        fl = [fc_pct(name, w) for w in W]; vals = proj + early + [v for v in fl if v is not None] + [avg12]; lo = (min(vals) // 10) * 10; hi = -(-max(vals) // 10) * 10
+        Wd, H, L, R_, T, B = 340, 150, 26, 62, 16, 20
+        fl = [fc_pct(name, w) for w in W]; vals = proj + [v for v in fl if v is not None] + [avg12]; lo = (min(vals) // 10) * 10; hi = -(-max(vals) // 10) * 10
         X = lambda i: L + (Wd - L - R_) * i / 11; Y = lambda v: T + (H - T - B) * (hi - v) / (hi - lo)
         g = "".join(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{Wd-R_}" y2="{Y(v):.1f}" stroke="{INK}" stroke-width=".5" opacity=".15"/><text x="{L-4}" y="{Y(v)+3:.1f}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".6">{v:.0f}%</text>' for v in range(int(lo), int(hi) + 1, 10))
-        g += f'<line x1="{L}" y1="{Y(avg12):.1f}" x2="{Wd-R_}" y2="{Y(avg12):.1f}" stroke="{INK}" stroke-width="1.3" stroke-dasharray="3 2.5" opacity=".7"/>'
+        g += f'<path d="M{X(0):.1f},{Y(lo):.1f} ' + " ".join(f"L{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(proj)) + f' L{X(11):.1f},{Y(lo):.1f} Z" fill="{EARTH}" opacity=".12"/>'
+        g += f'<line x1="{L}" y1="{Y(avg12):.1f}" x2="{Wd-R_}" y2="{Y(avg12):.1f}" stroke="{INK}" stroke-width="1.1" stroke-dasharray="3 2.5" opacity=".6"/><text x="{L+3}" y="{Y(avg12)-4:.1f}" font-size="9" fill="{INK}" opacity=".75">12-week average {avg12:.0f}%</text>'
         pts = [(X(i), Y(v)) for i, v in enumerate(fl) if v is not None]
         if pts:
             d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}" + "".join(f" H{x:.1f} V{y:.1f}" for x, y in pts[1:])
-            g += f'<path d="{d}" fill="none" stroke="#d9a400" stroke-width="2.2"/><text x="{Wd-R_+3}" y="{pts[-1][1] + (3 if abs(pts[-1][1] - Y(end)) > 10 else (-7 if pts[-1][1] <= Y(end) else 12)):.1f}" font-size="9" font-weight="800" fill="#b88a00">{fl[-1]:g}</text>'
-        g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(proj))}" fill="none" stroke="{EARTH}" stroke-width="2.4"/><circle cx="{X(11):.1f}" cy="{Y(end):.1f}" r="3" fill="{EARTH}"/><text x="{Wd-R_+3}" y="{Y(end)-4:.1f}" font-size="9" font-weight="800" fill="{EARTH}">{end:.0f}</text>'
-        if lsu[0]: g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(early))}" fill="none" stroke="{RED}" stroke-width="1.4" stroke-dasharray="2.5 2.5" opacity=".8"/>'
+            yf = pts[-1][1]; ye = Y(end); off = 0 if abs(yf - ye) > 22 else (11 if yf >= ye else -11) - (yf - ye) / 2
+            g += f'<path d="{d}" fill="none" stroke="#d9a400" stroke-width="2.2"/><text x="{Wd-R_+5}" y="{yf+off+1:.1f}" font-size="9.5" fill="#9a7400"><tspan font-weight="800" font-size="11.5">{fl[-1]:g}%</tspan><tspan x="{Wd-R_+5}" dy="10">finance</tspan></text>'
+        yf_ = pts[-1][1] if pts else -99; ye = Y(end); off = 0 if abs(yf_ - ye) > 22 else (-11 if yf_ >= ye else 11) + (yf_ - ye) / 2
+        g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(proj))}" fill="none" stroke="{EARTH}" stroke-width="2.6"/><circle cx="{X(11):.1f}" cy="{ye:.1f}" r="3.2" fill="{EARTH}"/><text x="{Wd-R_+5}" y="{ye+off+1:.1f}" font-size="9.5" fill="{EARTH}"><tspan font-weight="800" font-size="11.5">{end:.0f}%</tspan><tspan x="{Wd-R_+5}" dy="10">booked</tspan></text>'
+        pass
         for i in (0, 4, 8, 11): g += f'<text x="{X(i):.1f}" y="{H-5}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{W[i].day} {W[i]:%b}</text>'
-        leg = (f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Booked now, no new enrolments</span><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span>'
-               + (f'<span><i style="background:{RED}"></i>If undated school leavers go now</span>' if lsu[0] else '') + '</div>')
+        leg = '<div class="mk-sublbl" style="margin-top:0">Next 12 weeks if nobody new enrols</div>'
         n12 = (sowhat(ohead, [f'12-week trend: {tr}.' if tr == "steady" else f'12-week trend: {tr.replace(" a week", " points a week")}.', f'No new enrolments: <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}.', f'{sin:g} spots starting, {sout:g} leaving, {ssch:g} for school.'])
-               + f'<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>{leg}')
+               + f'{leg}<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>')
         wtab = (f'<table class="mk-t mk-fw"><tr><th>Week of</th><th>Starting</th><th>Leaving</th><th>School</th><th>Booked</th><th>Finance</th></tr>{rows}</table>'
                + (f'<p class="mk-foot">*Includes the {lsu[0]:g} spots of school leavers with no finish date in Owna, assumed gone by {feb1.day} {feb1:%b}.</p>' if lsu[0] else ''))
         # next 12 months: the finance forecast, in summary
@@ -894,8 +954,8 @@ def fix_card():
                + notes(['Ownership is proposed, to be confirmed.',
                         ]) + '</div>')
     return card("Data fixes", "", body, expand=ex)
-def card(title, sub, body, more="", owner=False, go=None, expand=None):
-    x = (f'<div class="mk-x" hidden><button class="mk-back" type="button">‹ Back</button>{expand}</div><button class="mk-tog" type="button">Notes</button>') if expand else ""
+def card(title, sub, body, more="", owner=False, go=None, expand=None, tog="Notes"):
+    x = (f'<div class="mk-x" hidden><button class="mk-back" type="button">‹ Back</button>{expand}</div><button class="mk-tog" type="button">{tog}</button>') if expand else ""
     m = f'<button class="mk-more" data-go="{go}">{more}</button>' if go else ""
     return (f'<div class="mk-card{" own" if owner else ""}"><button class="mk-hb" type="button"><h2>{title}</h2><i>▾</i></button>'
             f'<div class="mk-b" hidden>{"<div class=mk-subt>"+sub+"</div>" if sub else ""}<div class="mk-main">{body}</div>{x}{m}</div></div>')
@@ -920,7 +980,7 @@ EXTRA_CSS = f"""
 """
 
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
-EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-cv .mk-of{font-size:12px;opacity:.75} .mk-cap1{white-space:nowrap} .mk-cv th{white-space:nowrap} .mk-cv td{font-size:14px} .mk-cv th{font-size:12px} .mk-h1{margin-bottom:2px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
+EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-cv .mk-of{font-size:12px;opacity:.75} .mk-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 4px} .mk-tile{background:#f6efe4;border-radius:12px;padding:10px 12px} .mk-tile b{display:block;font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:30px;line-height:1.05;color:#2B2320} .mk-tile span{display:block;font-size:12.5px;line-height:1.25;margin-top:2px} .mk-tile em{display:block;font-style:normal;font-size:11.5px;margin-top:4px;opacity:.7} .mk-tile em.late{color:#a33a2a;opacity:1;font-weight:800} .mk-hb2{display:grid;grid-template-columns:128px 1fr 24px;gap:8px;align-items:center;font-size:13px;margin:7px 0} .mk-hb2 u{display:block;text-decoration:none;background:#f3ede3;border-radius:3px} .mk-hb2 i{display:block;height:11px;border-radius:3px} .mk-hb2 b{text-align:right} .mk-cap1{white-space:nowrap} .mk-cv th{white-space:nowrap} .mk-cv td{font-size:14px} .mk-cv th{font-size:12px} .mk-h1{margin-bottom:2px} .mk-pts{font-size:13.5px;line-height:1.4;margin:4px 0 10px;list-style:disc;padding-left:18px} .mk-pts li{margin:0 0 3px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
 EXTRA_CSS += " .mk-so td:first-child{white-space:normal} .mk-so .mk-of{display:block} .mk-fw td,.mk-fw th{padding:4px 3px;font-variant-numeric:tabular-nums} .mk-fw td:first-child{white-space:nowrap} .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+3),.mk-dwt th:nth-child(n+3){width:40px} .mk-dwt td:nth-child(2){width:80px;padding:3px 2px} .mk-dwt .mk-mini{margin:0} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 auto;font:inherit;font-weight:800;font-size:12.5px;padding:7px 3px;white-space:nowrap;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
