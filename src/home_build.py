@@ -280,35 +280,127 @@ def cohort_table(name, FJ):
     return ('<div class="mk-sublbl">Cross-check: what each month’s enquiries became</div>'
             f'<table class="mk-t mk-src"><tr><th>Enquired</th><th>Enq</th><th>Toured</th><th>Applied</th><th>Enrolled</th><th>Started</th><th>Conv</th></tr>{tr}</table>'
             '<p class="mk-foot">Follows the families who enquired in each month through to today. *Under 8 weeks old and still converting, so no rate yet. This view lags but ties each enrolment to its enquiry; it will not match the rolling rate exactly.</p>')
-RSTEPS = [("Enquiry → Enrolled", "ec", "enq"), ("Enquiry → Toured", "tc", "enq"), ("Toured → Applied", "pe", "tc"), ("Applied → Enrolled", "ec", "pe"), ("Enrolled → Started", "sf", "ec")]
+# ---------- conversion: timing between steps, where families drop out, what is waiting (kpi/conv.json, CONVERSION.md)
+CV = json.load(open(SRC / "kpi/conv.json"))
+CVD = defaultdict(dict)
+for g_, c_, m_, k_, a_, b_, x_, d_ in CV["rows"]: CVD[(c_, g_)][(m_, k_)] = (a_ or 0, b_ or 0, x_, d_)
+MIN_BASE, MIN_GAP = 20, 3   # no arrow unless the recent period has 20 families and the gap is worth 3 of them
+def cv_flag(nr, dr, nb, db, lower=False):
+    if dr < MIN_BASE or not db: return "lvl", "●"
+    gap = (nr / dr - nb / db) * dr
+    if abs(gap) < MIN_GAP: return "lvl", "●"
+    good = (gap > 0) != lower
+    return ("up", "▲") if good else ("dn", "▼")
+def cv_bars(vals, solid=3, cur=None, W=160, H=24, labs=None):
+    """Monthly bars, the recent months solid; an outlined bar for the month to date."""
+    allv = [v for v in vals + ([cur] if cur is not None else []) if v is not None]
+    hi = max(allv + [1]) * 1.1; n = len(vals) + (1 if cur is not None else 0); bw = (W - 8) / n; g = ""
+    for i, v in enumerate(vals + ([cur] if cur is not None else [])):
+        if v is None: continue
+        h = max((H - 4) * v / hi, 1.2); x = 4 + i * bw + bw * .15; last = cur is not None and i == n - 1
+        g += (f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="none" stroke="{SAGE}" stroke-width="1.2" stroke-dasharray="2 1.5"/>' if last else
+              f'<rect x="{x:.1f}" y="{H-1-h:.1f}" width="{bw*.7:.1f}" height="{h:.1f}" rx="2" fill="{SAGE}" opacity="{1 if i >= len(vals) - solid else .45}"/>')
+    if labs:
+        g += f'<text x="4" y="{H+9}" font-size="8.5" fill="{INK}" opacity=".55">{labs[0]}</text><text x="{W-4-(bw if cur is not None else 0):.0f}" y="{H+9}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".9" font-weight="700">{labs[1]}</text>'
+        return f'<svg viewBox="0 0 {W} {H+11}" class="mk-svg">{g}</svg>'
+    return f'<svg viewBox="0 0 {W} {H}" class="mk-svg">{g}</svg>'
+def dur(mins):
+    if mins is None or mins < 0: return "–"
+    if mins < 90: return f"{mins:.0f} min"
+    if mins < 36 * 60: return f"{mins/60:.0f} hrs"
+    return f"{mins/1440:.1f} days"
+def dys(d): return "–" if d is None else "same day" if d < 0.5 else f"{d:g} day{'' if d == 1 else 's'}"
 def conv_block(name):
-    """Rolling conversion: families reaching a stage in a period over families reaching the stage before it in the same period."""
-    wks = [LASTMON - dt.timedelta(7 * i) for i in range(24)][::-1]
-    W = {k: [wk_tot(name, k, w) for w in wks] for k in ("enq", "tc", "pe", "ec", "sf")}
-    cur = f"{DAY:%Y-%m}"; g = mget(name)
-    ms = [m for m in sorted({p_ for (c, p_, kk) in MSP if c == name and kk == "enq" and "2026-03" <= p_ < cur})][-12:]
-    m0 = dt.date.fromisoformat(ms[0] + "-01"); longlab = "12 mths" if len(ms) >= 12 else f"Since {m0:%b}"; longtxt = "over 12 months" if len(ms) >= 12 else f"since {m0:%B}"
-    pct = lambda n, d: 100 * n / d if d else 0
-    rows = ""; head = None
-    for lab, nk, dk in RSTEPS:
-        v = [pct(sum(W[nk][i - 11:i + 1]), sum(W[dk][i - 11:i + 1])) for i in range(11, 24)]
-        n12, d12 = sum(W[nk][12:]), sum(W[dk][12:]); nl, dl = sum(g(m, nk) for m in ms), sum(g(m, dk) for m in ms)
-        p12, pl = pct(n12, d12), pct(nl, dl); cls = "up" if p12 > pl + 3 else "dn" if p12 < pl - 3 else "lvl"
-        if head is None: head = (n12, d12, p12, pl)
-        rows += (f'<tr><td>{lab}<div class="mk-spark">{spark(v, [pl] * 13, SAGE, wlabs(wks[11:]))}</div></td>'
-                 f'<td><b>{p12:.0f}%</b><div class="mk-of">{n12:g} of {d12:g}</div></td><td>{pl:.0f}%<div class="mk-of">{nl:g} of {dl:g}</div></td><td class="mk-tr {cls}">{"▲" if cls=="up" else "▼" if cls=="dn" else "●"}</td></tr>')
-    tw = {k: wk_tot(name, k, THISMON) for k in ("enq", "tc", "pe", "ec")}
-    pl_ = lambda n, w: f'{n:g} {w}{"" if n == 1 else "s"}' if w != "enquiry" else f'{n:g} enquir{"y" if n == 1 else "ies"}'
-    n12, d12, p12, pl = head
-    status = (f'<b>This week so far</b> ({SOFAR}): {pl_(tw["enq"], "enquiry")}, {tw["tc"]:g} toured, {pl_(tw["pe"], "application")}, {tw["ec"]:g} enrolled.<br>'
-              f'<b>Last 12 weeks:</b> {n12:g} of {d12:g} enquiries enrolled (<b>{p12:.0f}%</b>), {trend(p12, pl, 3)} {pl:.0f}% {longtxt}.')
-    tbl = f'<table class="mk-t"><tr><th>Trend: rolling 12 weeks</th><th>12 wks</th><th>{longlab}</th><th></th></tr>{rows}</table>'
-    nt = notes(['Rate: this stage ÷ the stage before, same period.', 'A family enrolling now may have enquired before.',
-                
-                
-                'Over 100% means a backlog was cleared.',
-                'Enquiries keyed in bulk are left out.'])
-    return status, tbl, nt
+    cur = f"{TODAY:%Y-%m}"; G = lambda g_: CVD[(name, g_)]
+    allm = sorted({m for (m, k) in G("c1")}); done = [m for m in allm if m < cur]
+    rec, bef = done[-3:], done[:-3]
+    ml = lambda m: f"{dt.date.fromisoformat(m + '-01'):%b}"
+    span = lambda ms: ml(ms[0]) if len(ms) == 1 else f"{ml(ms[0])} to {ml(ms[-1])}"
+    curl = ml(cur) + " so far"; LB = (ml(done[0]), ml(done[-1]))
+    pct = lambda n, d: f"{100*n/d:.0f}%" if d else "–"
+    def row(lab, cap, bars, nr, dr, nb, db, lower=False, unit="on time"):
+        cls, ar = cv_flag(nr, dr, nb, db, lower)
+        few = '<div class="mk-of">too few to judge</div>' if dr < MIN_BASE else ""
+        return (f'<tr><td>{lab}<div class="mk-of mk-wrap">{cap}{" · too few to judge" if dr < MIN_BASE else ""}</div><div class="mk-spark">{bars}</div></td>'
+                f'<td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td><td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
+    # ---- timing
+    fc = G("fc"); fcm = G("fcm"); c3 = G("c3"); sp = G("spd")
+    S = lambda d, ms, i, k="": sum((d.get((m, k)) or (0, 0, 0, 0))[i] or 0 for m in ms)
+    fcs = lambda m: (100 * fc[(m, "")][3] / fc[(m, "")][0]) if fc.get((m, "")) and fc[(m, "")][0] else None
+    last = done[-1]
+    trows = row("First reply within 24 hours", f'Target: every enquiry · {ml(last)} typical wait {dur(fcm.get((last, ""), (None,))[0])}',
+                cv_bars([fcs(m) for m in done], cur=fcs(cur), labs=LB), S(fc, rec, 3), S(fc, rec, 0), S(fc, bef, 3), S(fc, bef, 0), unit="in time")
+    def step(lab, code, target):
+        md = lambda m: (sp.get((m, code)) or (0, 0, None, None))[2]
+        c = sp.get((cur, code))
+        cap = f'Target: {target} · {ml(last)} typical {dys(md(last))}' + (f' · {curl} {dys(c[2])} ({c[0]:g})' if c and c[2] is not None else "")
+        return row(lab, cap, cv_bars([md(m) for m in done], cur=md(cur), labs=LB), S(sp, rec, 1, code), S(sp, rec, 0, code), S(sp, bef, 1, code), S(sp, bef, 0, code))
+    trows += step("Enquiry → tour booked", "enquiry_m1", "next working day")
+    fus = lambda m: (100 * c3[(m, "")][3] / c3[(m, "")][2]) if c3.get((m, "")) and c3[(m, "")][2] else None
+    trows += row("Follow-up after the tour", "Target: a call, email or text within 2 working days", cv_bars([fus(m) for m in done], cur=fus(cur), labs=LB), S(c3, rec, 3), S(c3, rec, 2), S(c3, bef, 3), S(c3, bef, 2))
+    trows += step("Tour → application", "m1_m2", "2 working days after the tour")
+    trows += step("Application → enrolled", "m2_m3", "5 working days")
+    trows += step("Enrolled → started", "m3_m4", "the start date the family asked for")
+    timing = (f'<p class="mk-cap">How quickly we move each family on. Bars are each month’s typical wait or share; shorter waits and higher shares are better.</p>'
+              f'<table class="mk-t mk-cv"><tr><th>On time</th><th>{span(rec)}</th><th>{span(bef)}</th><th></th></tr>{trows}</table>')
+    # ---- drop-outs: the same families, by the month they enquired, months old enough to judge
+    c1, c2, c4, ls = G("c1"), G("c2"), G("c4"), G("loss")
+    judged = [m for m in done if not (c4.get((m, "")) or (0, 0, 1))[2]]
+    jr, jb = judged[-3:], judged[:-3]
+    lost_at = lambda ms, stp: sum(v[0] for (m, k), v in ls.items() if m in ms and k.startswith(stp + "|"))
+    blk = G("blk"); bk = S(blk, jr, 0); enq_r = S(c1, jr, 0)
+    def drow(lab, nr, dr, nb, db, lost=None, open_=None, noflag=False, extra=""):
+        cls, ar = cv_flag(nr, dr, nb, db); 
+        if noflag: cls, ar = "lvl", "●"
+        bits = ([f"{lost:g} lost"] if lost is not None else []) + ([f"{open_:g} still open"] if open_ is not None and open_ > 0 else []) + ([extra] if extra else []) + (["too few to judge"] if dr < MIN_BASE else [])
+        return (f'<tr><td>{lab}<div class="mk-of mk-wrap">{" · ".join(bits)}</div></td><td><b>{pct(nr, dr)}</b><div class="mk-of">{nr:g} of {dr:g}</div></td>'
+                f'<td>{pct(nb, db)}<div class="mk-of">{nb:g} of {db:g}</div></td><td class="mk-tr {cls}">{ar}</td></tr>')
+    A = lambda d, i: (S(d, jr, i), S(d, jb, i))
+    enq, tb, tp, tr = A(c1, 0), A(c1, 1), A(c1, 2), A(c1, 3); fp, ec, st = A(c2, 0), A(c2, 1), A(c2, 2); lat, oat = A(c3, 0), A(c3, 1)
+    l0 = lost_at(jr, "enquiry_m1"); l2 = lost_at(jr, "m2_m3")
+    bulky = bk >= 0.2 * enq[0] if enq[0] else False
+    drows = (drow("Enquiry → tour booked", tb[0], enq[0], tb[1], enq[1], l0, enq[0] - tb[0] - l0, noflag=bulky, extra=(f"{bk:g} keyed in bulk" if bk else ""))
+             + drow("Tour booked → toured", tr[0], tp[0], tr[1], tp[1])
+             + drow("Toured → applied", fp[0], tr[0], fp[1], tr[1], lat[0], oat[0])
+             + drow("Applied → enrolled", ec[0], fp[0], ec[1], fp[1], l2, fp[0] - ec[0] - l2)
+             + drow("Enrolled → started", st[0], ec[0], st[1], ec[1], None, ec[0] - st[0])
+             + drow("<b>Enquiry → enrolled</b>", ec[0], enq[0], ec[1], enq[1], noflag=bulky))
+    drops = (f'<p class="mk-cap">The same families followed from the month they enquired. Only months old enough to judge.</p>'
+             f'<table class="mk-t mk-cv"><tr><th>Moved on</th><th>{span(jr)}</th><th>{span(jb)}</th><th></th></tr>{drows}</table>')
+    # ---- waiting now
+    me1, me2 = G("me1"), G("me2"); tm = next((m for (m, k) in me1 if k == "today"), cur)
+    now1 = me1.get((tm, "today")) or (0, 0, 0, 0); now2 = me2.get((tm, "")) or (0, 0, 0, 0)
+    back = done[-3] if len(done) >= 3 else done[0]; was1 = me1.get((back, "")) or (0, 0, 0, 0); was2 = me2.get((back, "")) or (0, 0, 0, 0)
+    def wrow(lab, n, late, was, series, cur_v):
+        return (f'<tr><td>{lab}<div class="mk-spark">{cv_bars(series, cur=cur_v, labs=LB)}</div></td><td><b>{n:g}</b></td>'
+                f'<td>{("<b style=color:" + RED + ">" + f"{late:g}" + "</b>") if late else "0"}</td><td>{was:g}</td></tr>')
+    ser = lambda d, i: [(d.get((m, "")) or (0, 0, 0, 0))[i] for m in done]
+    wrows = (wrow("Toured, no application yet", now1[0], now1[1], was1[0], ser(me1, 0), now1[0])
+             + wrow("Applied, not yet enrolled", now1[2], now1[3], was1[2], ser(me1, 2), now1[2])
+             + wrow("Enrolled, waiting to start", now2[0], now2[1], was2[0], ser(me2, 0), now2[0])
+             + f'<tr><td>Gone quiet, not closed<div class="mk-of mk-wrap">60 days or more past a target</div></td><td><b>{now2[2]:g}</b></td><td></td><td>{was2[2]:g}</td></tr>')
+    waiting = (f'<p class="mk-cap">Families waiting on us or on a decision today. Bars are each month end; the outline is today.</p>'
+               f'<table class="mk-t mk-cv mk-cw"><tr><th>Waiting today</th><th>Families</th><th>Past target</th><th>End {ml(back)}</th></tr>{wrows}</table>')
+    # ---- why families were lost (enquiries of the last six months)
+    six = allm[-6:]; names = [("enquiry_m1", "Before a tour was booked"), ("m1_m2", "After the tour"), ("m2_m3", "After applying"), ("m3_m4", "Before starting")]
+    why = ""; tot = norec = 0
+    for code, lab in names:
+        r = defaultdict(float)
+        for (m, k), v in ls.items():
+            if m in six and k.startswith(code + "|"): r[k.split("|", 1)[1]] += v[0]
+        if not r: continue
+        n = sum(r.values()); tot += n; norec += r.get("no reason given", 0)
+        why += notes([f'{k.capitalize()}: {v:g}' for k, v in sorted(r.items(), key=lambda kv: -kv[1])], f"{lab}: {n:g} lost")
+    why = (f'<p class="mk-cap">Families who enquired {span(six)} and were closed as lost, with the reason the office recorded.</p>' + (why or notes(["No families closed as lost."], "Lost"))
+           + (f'<p class="mk-foot">No reason given for {norec:g} of {tot:g}.</p>' if tot else ""))
+    status = (f'<b>First reply:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} enquiries answered within 24 hours, {span(rec)}.<br>'
+              f'<b>After a tour:</b> {S(c3, rec, 3):g} of {S(c3, rec, 2):g} families followed up within 2 working days.<br>'
+              f'<b>Waiting today:</b> {now1[0]:g} toured with no application, {now1[1]:g} of them past target.')
+    body = tabs([("t", "Timing"), ("d", "Drop-outs"), ("w", "Waiting"), ("y", "Why lost")], "cv") + panes([("t", timing), ("d", drops), ("w", waiting), ("y", why)], "", "cv")
+    nt = notes(['Arrows show only with 20+ families and a real gap.', 'A reply counts only if logged in LineLeader.',
+                'Days with 10+ enquiries keyed at once are left out.', 'Step targets are proposed, not yet confirmed.',
+                '“Typical” is the middle family: half waited longer.'])
+    return status, body, nt
 def conv_card():
     FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
     for k, name, _ in CEN:
@@ -799,7 +891,7 @@ EXTRA_CSS = f"""
 """
 
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
-EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
+EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-wrap{white-space:normal!important;line-height:1.25} .mk-cv td:first-child{white-space:normal} .mk-cv th:first-child{text-align:left} .mk-cw td:nth-child(n+2),.mk-cw th:nth-child(n+2){width:58px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
 EXTRA_CSS += " .mk-so td:first-child{white-space:normal} .mk-so .mk-of{display:block} .mk-fw td,.mk-fw th{padding:4px 3px;font-variant-numeric:tabular-nums} .mk-fw td:first-child{white-space:nowrap} .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+3),.mk-dwt th:nth-child(n+3){width:40px} .mk-dwt td:nth-child(2){width:80px;padding:3px 2px} .mk-dwt .mk-mini{margin:0} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 auto;font:inherit;font-weight:800;font-size:12.5px;padding:7px 3px;white-space:nowrap;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
