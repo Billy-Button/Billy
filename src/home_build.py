@@ -146,7 +146,7 @@ def brief_card():
         body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>{up}{lst}{tbl}</div></div>'
         ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days, with the children’s ages and the start date the family asked for. The chart counts the bookings after that, by the week they fall in.',
                                                   'Billy holds no family or child names: it prompts, and the specifics are in LineLeader.',
-                                                  f'The small bars under each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Admin for Kirsty to fix.',
+                                                  f'The small bars under each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Data fixes for Kirsty to fix.',
                                                   f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
                                                   'Net movement is Started less Left less Left for school, in spots.',
                                                   'A quiet day can be a day the office did not enter records, not a day nothing happened.']) + '</div>'
@@ -182,47 +182,6 @@ def occ_svg(k, name, places, big):
         if big or lab in ("Jul", "Today", "Jan", "Jun"):
             g += f'<text x="{X(i):.1f}" y="{H-4}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7" font-weight="{800 if lab=="Today" else 500}">{lab}</text>'
     return f'<svg viewBox="0 0 {W} {H}" class="mk-svg">{g}</svg>', now, bc, f_, t_
-def occ_card():
-    body = ""; SPN = {}
-    for scope in ("sm", "cb"):
-        items = CEN if scope == "both" else [c for c in CEN if c[0] == scope]
-        inner = ""
-        for k, name, pl_ in items:
-            svg, now, bc, f_, t_ = occ_svg(k, name, pl_, scope != "both")
-            jan = bc[2]
-            inner += (f'<div class="mk-row"><div class="mk-status">{"<b>"+name+"</b> · " if scope=="both" else ""}Up from {CL[k][0]:.1f}% in July to <b>{now:.1f}%</b> today. '
-                      f'Dips to {jan:.0f}% in January (school leavers). June: Forecast {f_[-1]:.0f}%, Target {t_[-1]:.0f}%.</div>{svg}</div>')
-            sb, SPN[k] = spots_block(name, pl_)
-        body += f'<div class="mk-c {scope}">{inner}</div>'
-    leg = (f'<div class="mk-leg"><span><i style="background:{INK}"></i>Actual</span><span><i style="background:{EARTH}"></i>Base Case</span>'
-           f'<span><i style="background:#d9a400"></i>Forecast (12-week trend)</span><span><i style="background:{SAGE}"></i>Target</span></div>')
-    ex = ""
-    for k, name, places in CEN:
-        en, es, nn, ns = EN.E[name]; ca = EN.CAS[name]; cap = places * 5
-        fc = FEED["centres"][name]["monthly_closing"]; fl = FEED["centres"][name]["flows_monthly"]
-        bc = fc["occupancy_pct"]["base_case"]; f_ = fc["occupancy_incl_sessional_pct"]["forecast"]; t_ = fc["occupancy_incl_sessional_pct"]["target"]
-        bce = bc[0] * cap / 100; started = es - ns
-        br = (f'<tr><td>Enrolled today, incl. starting soon and casuals</td><td>{es+ca:.0f}</td><td><b>{100*(es+ca)/cap:.1f}%</b></td></tr>'
-              f'<tr><td>less casual days last week ({EN.CAS_WEEK})</td><td>−{ca:.0f}</td><td></td></tr>'
-              f'<tr><td>less enrolled, not yet started ({nn} children)</td><td>−{ns:.0f}</td><td></td></tr>'
-              f'<tr class="tot"><td>Enrolled and started, today</td><td>{started:.0f}</td><td>{100*started/cap:.1f}%</td></tr>'
-              f'<tr><td>rest of {FEED["months"][0]} in the model (starts, leavers, extra days, casual)</td><td>{bce-started:+.0f}</td><td></td></tr>'
-              f'<tr class="tot"><td>Base Case, end of {FEED["months"][0]}</td><td>{bce:.0f}</td><td>{bc[0]:.1f}%</td></tr>')
-        mr = ""
-        for i, mo in enumerate(FEED["months"]):
-            ps = fl["pending_starts"][i]; sl = fl["school_leavers"][i]
-            mr += f'<tr><td>{mo}</td><td>{bc[i]:.0f}%</td><td>{f_[i]:.0f}%</td><td>{t_[i]:.0f}%</td><td>{("+%g" % ps) if ps else "–"}</td><td>{("−%g" % sl) if sl else "–"}</td></tr>'
-        ex += (f'<div class="mk-c {k}"><div class="mk-sublbl">From today to the model (provisional)</div>'
-               f'<table class="mk-t"><tr><th></th><th>Spots</th><th>%</th></tr>{br}</table>'
-               f'<p class="mk-foot">Spots a week out of {cap} ({places} places × 5). Today from Owna (Dashboard {EN.SNAP[:10]}); Base Case from Financial Model {FEED["version"]}.</p>'
-               f'<div class="mk-sublbl">Month by month to June</div>'
-               f'<table class="mk-t mk-src"><tr><th>End of</th><th>Base</th><th>Fcst</th><th>Target</th><th>Starting</th><th>School leavers</th></tr>{mr}</table>'
-               f'<p class="mk-foot"><b>Base Case</b>: this week’s permanent spots, less leavers and fewer days at the last 12 weeks’ rate, plus extra days, less school leavers, plus casual, plus pending families on their Owna start date. '
-               f'<b>Forecast (12-week trend)</b>: Base Case plus new enrolments from enquiries at the last 12 weeks’ rate, plus sessional kinder from February. '
-               f'<b>Target</b>: Forecast plus the extra spots to reach South Morang 85% and Craigieburn 70% (incl. sessional kinder) by June. Starting and school leavers are Base Case spots in that month.</p></div>')
-    spots = "".join(f'<div class="mk-c {k}"><div class="mk-row">{spots_block(name, pl_)[0]}</div></div>' for k, name, pl_ in CEN)
-    ex = "".join(f'<div class="mk-c {k}">{SPN[k]}</div>' for k, name, pl_ in CEN) + ex
-    return card("Occupancy", "As Owna shows it, with the model to June", body + leg + '<p class="mk-tag">Financial Model v3.2 · working draft · Target incl. sessional kinder</p>' + spots, expand=ex)
 # ---------- pipeline
 def wk_tot(c, k, monday, j=0): return sum(ev(c, [monday + dt.timedelta(i)], k, j) for i in range(7))
 LASTMON = DAY - dt.timedelta(DAY.weekday() + 7)
@@ -356,9 +315,9 @@ def conv_card():
         body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>{tbl}</div></div>'
         ex += f'<div class="mk-c {k}">{nt}{cohort_table(name, FJ)}</div>'
     return card("Conversion", "", body, expand=ex)
-PT_JS = "var r=this.closest('.mk-card'),v=this.getAttribute('data-v');r.querySelectorAll('.mk-pt button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')===v)});r.querySelectorAll('.mk-pv').forEach(function(p){p.hidden=p.getAttribute('data-v')!==v})"
-def tabs(labels): return '<div class="mk-pt" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
-def panes(parts, cls=""): return "".join(f'<div class="mk-pv {cls}" data-v="{v}"{"" if i == 0 else " hidden"}>{h}</div>' for i, (v, h) in enumerate(parts))
+PT_JS = "var c=this.closest('.mk-card'),g=this.parentNode.getAttribute('data-g'),v=this.getAttribute('data-v');c.querySelectorAll('.mk-pt[data-g='+g+'] button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')===v)});c.querySelectorAll('.mk-pv[data-g='+g+']').forEach(function(p){p.hidden=p.getAttribute('data-v')!==v})"
+def tabs(labels, g="a"): return f'<div class="mk-pt" data-g="{g}" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
+def panes(parts, cls="", g="a"): return "".join(f'<div class="mk-pv {cls}" data-g="{g}" data-v="{v}"{"" if i == 0 else " hidden"}>{h}</div>' for i, (v, h) in enumerate(parts))
 def pipe_card():
     body = ""; ex = ""
     for k, name, _ in CEN:
@@ -367,9 +326,121 @@ def pipe_card():
         body += (f'<div class="mk-c {k}"><div class="mk-row">{panes([("w", hw), ("m", hm)], "mk-status")}'
                  + tabs([("w", "By week"), ("m", "By month")])
                  + panes([("w", tw + waiting(name)), ("m", tm + waiting(name))]) + '</div></div>')
-        ex += (f'<div class="mk-c {k}">{panes([("w", nw), ("m", nm)])}<div class="mk-sublbl">How families made contact, by month</div>{ssvg}'
-               f'<p class="mk-foot">As recorded in LineLeader: contact type only, not the marketing source. Other or not recorded: {oth} of {all3} in the last three months. *Month to date.</p></div>')
+        ex += f'<div class="mk-c {k}">{panes([("w", nw), ("m", nm)])}</div>'
     return card("Pipeline", "", body, expand=ex)
+
+# ---------- sources: where families come from, and which sources turn into enrolments
+SRC_MAP = {"signage": "Centre signage", "centre signage": "Centre signage", "unknown": "Not recorded", "not recorded": "Not recorded", "google": "Google", "facebook": "Facebook", "instagram": "Instagram",
+           "billy button craigieburn": "Other Billy Button centre", "billy button south morang": "Other Billy Button centre"}
+def src_rows(name):
+    R = defaultdict(lambda: [0, 0, 0, 0])      # 12 weeks, the 12 before, old enough to judge, of them enrolled
+    for (c, p_, k), (n, x) in MSP.items():
+        if c != name or p_ != "now": continue
+        if k.startswith("src|"): lab = SRC_MAP.get(k[4:], k[4:].capitalize()); R[lab][0] += n; R[lab][1] += x
+        if k.startswith("srm|"): lab = SRC_MAP.get(k[4:], k[4:].capitalize()); R[lab][2] += n; R[lab][3] += x
+    return R
+def sources_card():
+    body = ""; ex = ""
+    for k, name, _ in CEN:
+        R = src_rows(name); named = {l: v for l, v in R.items() if l != "Not recorded"}
+        top = max(named.items(), key=lambda kv: kv[1][0]); tot12 = sum(v[0] for v in R.values())
+        judged = [(l, v) for l, v in named.items() if v[2] >= 8]
+        best = max(judged, key=lambda kv: kv[1][3] / kv[1][2]) if judged else None
+        worst = min([j for j in judged if j[1][2] >= 12], key=lambda kv: kv[1][3] / kv[1][2], default=None)
+        st = f'<b>{top[0]}</b> brings the most enquiries: {top[1][0]:g} of {tot12:g} in the last 12 weeks.'
+        if best: st += f' <b>{best[0]}</b> turns into enrolments best: {best[1][3]:g} of {best[1][2]:g} ({100*best[1][3]/best[1][2]:.0f}%).'
+        if worst and (not best or worst[0] != best[0]): st += f' <b>{worst[0]}</b> is weakest: {worst[1][3]:g} of {worst[1][2]:g} ({100*worst[1][3]/worst[1][2]:.0f}%).'
+        order = sorted(R.items(), key=lambda kv: (-kv[1][0], -kv[1][2])); shown = [o for o in order if o[1][0] or o[1][1]][:8]; rest = [o for o in order if o not in shown]
+        rows = ""
+        for lab, (n12, p12, mat, enr) in shown:
+            cls = "up" if n12 > p12 * 1.15 + .5 else "dn" if n12 < p12 * .85 - .5 else "lvl"
+            rate = f'<b>{100*enr/mat:.0f}%</b><div class="mk-of">{enr:g} of {mat:g}</div>' if mat >= 5 else f'<span class="mk-of">{enr:g} of {mat:g}</span>'
+            rows += f'<tr><td>{lab}</td><td><b>{n12:g}</b></td><td>{p12:g}</td><td class="mk-tr {cls}">{"▲" if cls=="up" else "▼" if cls=="dn" else "●"}</td><td>{rate}</td></tr>'
+        if rest: rows += f'<tr><td>Other sources ({len(rest)})</td><td><b>{sum(v[0] for _, v in rest):g}</b></td><td>{sum(v[1] for _, v in rest):g}</td><td></td><td><span class="mk-of">{sum(v[3] for _, v in rest):g} of {sum(v[2] for _, v in rest):g}</span></td></tr>'
+        tbl = f'<table class="mk-t mk-so"><tr><th>Where they heard of us</th><th>12 wks</th><th>12 before</th><th></th><th>Enrolled</th></tr>{rows}</table>'
+        C = sorted(((kk[4:], v) for (c, p_, kk), v in MSP.items() if c == name and p_ == "now" and kk.startswith("ctm|")), key=lambda kv: -kv[1][1] / kv[1][0] if kv[1][0] else 0)
+        crow = "".join(f'<tr><td>{lab}</td><td>{n:g}</td><td><b>{100*x/n:.0f}%</b><div class="mk-of">{x:g} of {n:g}</div></td></tr>' for lab, (n, x) in C if n)
+        ctbl = f'<div class="mk-sec">How they made contact</div><table class="mk-t mk-so"><tr><th>Contact type</th><th>Enquiries</th><th>Enrolled</th></tr>{crow}</table>'
+        nr = R.get("Not recorded", [0, 0, 0, 0])
+        body += f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>{tbl}{ctbl}</div></div>'
+        ssvg, oth, all3 = src_svg(name)
+        ex += (f'<div class="mk-c {k}">' + notes(['<b>Where they heard of us</b> is the marketing source recorded in LineLeader. <b>12 wks</b> is enquiries in the last 12 weeks; <b>12 before</b> is the 12 weeks before that.',
+                                                  '<b>Enrolled</b> is the share of that source’s enquiries, more than 8 weeks old and since March, that are enrolled today. Sources with fewer than 5 such enquiries show the count only.',
+                                                  'These tables count every enquiry record, including ones keyed in bulk after an event or stall, so totals are higher than the Enquiries row in Pipeline.',
+                                                  f'Source not recorded: {nr[0]:g} of {tot12:g} enquiries in the last 12 weeks.',
+                                                  '<b>How they made contact</b> is LineLeader’s contact type (web form, walk-in, phone, link), for enquiries since March that are old enough to judge.'])
+               + f'<div class="mk-sublbl">Contact type by month</div>{ssvg}<p class="mk-foot">Other or not recorded: {oth} of {all3} in the last three months. *Month to date.</p></div>')
+    return card("Sources", "", body, expand=ex)
+
+# ---------- occupancy: the next 12 weeks, the finance forecast, and history
+OF = json.load(open(SRC / "kpi/occ_forecast.json"))
+def fc_pct(name, d): 
+    m = f"{d:%Y-%m}"; return OF["pct"][name][OF["months"].index(m)] if m in OF["months"] else None
+def occ_card():
+    body = ""; ex = ""
+    for k, name, places in CEN:
+        cap = places * 5; en, es, nn, ns = EN.E[name]; ca = EN.CAS[name]; today = 100 * (es + ca) / cap
+        wk12 = [LASTMON - dt.timedelta(7 * i) for i in range(12)][::-1]; tot12, cas12 = occ_weeks(name, wk12)
+        avg12 = 100 * (sum(tot12) / 12) / cap; casavg = sum(cas12) / 12
+        fnow = fc_pct(name, TODAY); mo_now = dt.date.fromisoformat(OF["months"][0] + "-01")
+        status = (f'<b>{today:.1f}% today</b> · 12-week average <b>{avg12:.1f}%</b>' + (f' · finance forecast for {TODAY:%B} <b>{fnow:g}%</b>' if fnow is not None else '') + '.')
+        # next 12 weeks from what Owna already holds
+        m0 = TODAY + dt.timedelta((7 - TODAY.weekday()) % 7); W = [m0 + dt.timedelta(7 * i) for i in range(12)]
+        F = defaultdict(lambda: [0.0, 0.0])
+        for (c, p_, kk), (n, x) in MSP.items():
+            if c == name and p_.startswith("fw "):
+                w = max(dt.date.fromisoformat(p_[3:]), m0); F[(w, kk)][0] += n; F[(w, kk)][1] += x
+        lsu = MSP.get((name, "now", "lsu"), (0, 0)); spots = es - ns; rows = ""; proj = []; sin = sout = ssch = 0
+        for w in W:
+            a_, b_, c_ = F[(w, "fst")][0], F[(w, "flo")][0], F[(w, "fls")][0]; spots += a_ - b_ - c_; sin += a_; sout += b_; ssch += c_
+            pc = 100 * (spots + casavg) / cap; proj.append(pc); f = fc_pct(name, w)
+            z = lambda v, sg: "–" if not v else f"{sg}{v:g}"
+            rows += f'<tr><td>{w.day} {w:%b}</td><td class="pos">{z(a_, "+")}</td><td class="neg">{z(b_, "−")}</td><td class="neg">{z(c_, "−")}</td><td><b>{pc:.0f}%</b></td><td>{"" if f is None else f"{f:g}%"}</td></tr>'
+        end = proj[-1]; und = 100 * (spots - lsu[0] + casavg) / cap
+        Wd, H, L, R_, T, B = 340, 130, 26, 30, 10, 20
+        fl = [fc_pct(name, w) for w in W]; vals = proj + [v for v in fl if v is not None] + [avg12, und]; lo = (min(vals) // 10) * 10; hi = -(-max(vals) // 10) * 10
+        X = lambda i: L + (Wd - L - R_) * i / 11; Y = lambda v: T + (H - T - B) * (hi - v) / (hi - lo)
+        g = "".join(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{Wd-R_}" y2="{Y(v):.1f}" stroke="{INK}" stroke-width=".5" opacity=".15"/><text x="{L-4}" y="{Y(v)+3:.1f}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".6">{v:.0f}%</text>' for v in range(int(lo), int(hi) + 1, 10))
+        g += f'<line x1="{L}" y1="{Y(avg12):.1f}" x2="{Wd-R_}" y2="{Y(avg12):.1f}" stroke="{INK}" stroke-width="1.3" stroke-dasharray="3 2.5" opacity=".7"/>'
+        pts = [(X(i), Y(v)) for i, v in enumerate(fl) if v is not None]
+        if pts:
+            d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}" + "".join(f" H{x:.1f} V{y:.1f}" for x, y in pts[1:])
+            g += f'<path d="{d}" fill="none" stroke="#d9a400" stroke-width="2.2"/><text x="{Wd-R_+3}" y="{pts[-1][1] + (3 if abs(pts[-1][1] - Y(end)) > 10 else (-7 if pts[-1][1] <= Y(end) else 12)):.1f}" font-size="9" font-weight="800" fill="#b88a00">{fl[-1]:g}</text>'
+        g += f'<path d="{" ".join(("M" if i == 0 else "L") + f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(proj))}" fill="none" stroke="{EARTH}" stroke-width="2.4"/><circle cx="{X(11):.1f}" cy="{Y(end):.1f}" r="3" fill="{EARTH}"/><text x="{Wd-R_+3}" y="{Y(end)-4:.1f}" font-size="9" font-weight="800" fill="{EARTH}">{end:.0f}</text>'
+        if lsu[0]: g += f'<line x1="{X(11):.1f}" y1="{Y(end):.1f}" x2="{X(11):.1f}" y2="{Y(und):.1f}" stroke="{RED}" stroke-width="1.6" stroke-dasharray="2 2"/><circle cx="{X(11):.1f}" cy="{Y(und):.1f}" r="3" fill="none" stroke="{RED}" stroke-width="1.6"/><text x="{Wd-R_+3}" y="{Y(und)+8:.1f}" font-size="9" font-weight="800" fill="{RED}">{und:.0f}</text>'
+        for i in (0, 4, 8, 11): g += f'<text x="{X(i):.1f}" y="{H-5}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{W[i].day} {W[i]:%b}</text>'
+        leg = (f'<div class="mk-leg"><span><i style="background:{EARTH}"></i>Known in Owna</span><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span>'
+               + (f'<span><i style="background:{RED}"></i>If undated school leavers go</span>' if lsu[0] else '') + '</div>')
+        n12 = (f'<div class="mk-status">On what Owna already holds, occupancy reaches <b>{end:.0f}%</b> by {W[-1].day} {W[-1]:%b}: {sin:g} starting, {sout:g} leaving, {ssch:g} leaving for school.'
+               + (f' A further <b>{lsu[0]:g} spots ({kids(lsu[1])})</b> are school leavers with no finish date; if they all go it is <b>{und:.0f}%</b>.' if lsu[0] else '') + '</div>'
+               f'<svg viewBox="0 0 {Wd} {H}" class="mk-svg">{g}</svg>{leg}'
+               f'<table class="mk-t mk-fw"><tr><th>Week of</th><th>Starting</th><th>Leaving</th><th>School</th><th>Booked</th><th>Finance</th></tr>{rows}</table>')
+        # next 12 months: the finance forecast, in summary
+        ms = [dt.date.fromisoformat(m + "-01") for m in OF["months"]]; fp = OF["pct"][name]; tg = OF["target_june"][name]
+        lo2 = (min(fp + [avg12]) // 10) * 10; hi2 = -(-max(fp + [avg12, tg]) // 10) * 10; bw = (Wd - L - 8) / len(fp); Hh = 120
+        Y2 = lambda v: T + (Hh - T - B) * (hi2 - v) / (hi2 - lo2)
+        g2 = "".join(f'<line x1="{L}" y1="{Y2(v):.1f}" x2="{Wd-8}" y2="{Y2(v):.1f}" stroke="{INK}" stroke-width=".5" opacity=".15"/><text x="{L-4}" y="{Y2(v)+3:.1f}" font-size="8.5" text-anchor="end" fill="{INK}" opacity=".6">{v:.0f}%</text>' for v in range(int(lo2), int(hi2) + 1, 10))
+        for i, v in enumerate(fp):
+            x = L + i * bw + bw * .18
+            g2 += (f'<rect x="{x:.1f}" y="{Y2(v):.1f}" width="{bw*.64:.1f}" height="{Y2(lo2)-Y2(v):.1f}" rx="2" fill="#d9a400" opacity="{1 if i == 0 else .7}"/><text x="{x+bw*.32:.1f}" y="{Y2(v)-3:.1f}" font-size="9.5" font-weight="800" text-anchor="middle" fill="{INK}">{v:g}</text>'
+                   f'<text x="{x+bw*.32:.1f}" y="{Hh-5}" font-size="8.5" text-anchor="middle" fill="{INK}" opacity=".7">{ms[i]:%b}</text>')
+        g2 += f'<line x1="{L}" y1="{Y2(avg12):.1f}" x2="{Wd-8}" y2="{Y2(avg12):.1f}" stroke="{INK}" stroke-width="1.3" stroke-dasharray="3 2.5" opacity=".7"/>'
+        xl = L + (len(fp) - 1) * bw + bw * .1; g2 += f'<line x1="{xl:.1f}" y1="{Y2(tg):.1f}" x2="{xl+bw*.8:.1f}" y2="{Y2(tg):.1f}" stroke="{SAGE}" stroke-width="2.4"/><text x="{xl+bw*.4:.1f}" y="{Y2(tg)-3:.1f}" font-size="9" font-weight="800" text-anchor="middle" fill="{SAGE}">{tg}</text>'
+        low = min(fp); lowm = ms[fp.index(low)]
+        m12 = (f'<div class="mk-status">Finance forecast: <b>{fp[0]:g}%</b> in {ms[0]:%B}, a low of <b>{low:g}%</b> in {lowm:%B}, then <b>{fp[-1]:g}%</b> by {ms[-1]:%B}, against a 12-week average of {avg12:.0f}% and a {ms[-1]:%B} target of {tg}%.</div>'
+               f'<svg viewBox="0 0 {Wd} {Hh}" class="mk-svg">{g2}</svg>'
+               f'<div class="mk-leg"><span><i style="background:#d9a400"></i>Finance forecast</span><span><i class="dash"></i>12-week average</span><span><i style="background:{SAGE}"></i>Target</span></div>'
+               f'<p class="mk-foot">{OF["source"]}. It runs to {ms[-1]:%B %Y}; there is no month-by-month forecast beyond that yet.</p>')
+        sb, sn = spots_block(name, places)
+        body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("n", "Next 12 weeks"), ("y", "To June"), ("h", "History")], "o")
+                 + panes([("n", n12), ("y", m12), ("h", sb)], "", "o") + '</div></div>')
+        ex += (f'<div class="mk-c {k}">' + notes(['<b>Today</b> is every child enrolled in Owna, including those not yet started, plus last week’s casual days, over licensed places × 5.',
+                                                  '<b>12-week average</b> is Owna booked days, casual included, over the last 12 complete weeks.',
+                                                  '<b>Known in Owna</b> starts from children enrolled and started today and applies only what Owna already holds for each week: start dates, finish dates and school-leaver finish dates, plus the usual casual days. It assumes no new enrolments and no new notices.',
+                                                  f'<b>Finance forecast</b> is the occupancy the finance team’s forecast uses to drive revenue ({OF["source"]}), % of long day care places by month. A reforecast is due after 14 December.',
+                                                  'The two are measured slightly differently, so read the gap as a direction, not to the decimal.'], "Occupancy: notes")
+               + sn + '</div>')
+    return card("Occupancy", "", body, expand=ex)
 
 # ---------- occupancy: spots in and out
 def occ_weeks(name, weeks):
@@ -426,7 +497,7 @@ def spots_month(name, places):
     return head, TBL(f'{mo:%B %y}', 'Month', rows), nt
 def spots_block(name, places):
     hw, tw, nw = spots_week(name, places); hm, tm, nm = spots_month(name, places)
-    body = ('<div class="mk-sec">Spots in and out</div>' + panes([("w", hw), ("m", hm)], "mk-status") + tabs([("w", "By week"), ("m", "By month")]) + panes([("w", tw), ("m", tm)]))
+    body = ('<div class="mk-sublbl">Spots in and out</div>' + panes([("w", hw), ("m", hm)], "mk-status") + tabs([("w", "By week"), ("m", "By month")]) + panes([("w", tw), ("m", tm)]))
     return body, panes([("w", nw), ("m", nm)]) + who_left(name)
 def who_left(name):
     """Non-school leavers of the 13 weeks shown: rooms, time enrolled and recorded reason. Counts only, no names."""
@@ -662,7 +733,7 @@ def fix_card():
                                                   'School leavers with no finish date (centre admin, Owna).', 'Enquiries waiting for first contact (Kirsty).'], "Counts still to come")
                + notes(['Each line is something not yet recorded, or recorded late, with the person who owns it. Ownership is proposed and to be confirmed.',
                         f'Pending records are as at {PFm.SNAP}. Record numbers by family code are requested from Dima.']) + '</div>')
-    return card("Admin", "", body, expand=ex)
+    return card("Data fixes", "", body, expand=ex)
 def card(title, sub, body, more="", owner=False, go=None, expand=None):
     x = (f'<div class="mk-x" hidden>{expand}</div><button class="mk-tog" type="button">More <span>▾</span></button>') if expand else ""
     m = f'<button class="mk-more" data-go="{go}">{more}</button>' if go else ""
@@ -691,12 +762,12 @@ EXTRA_CSS = f"""
 EXTRA_CSS += ".mk-more.off{opacity:.45} .mk-other{display:flex;gap:8px;justify-content:center;font-size:12.5px;margin:4px 0 0} .mk-other button{background:none;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:5px 10px;font-family:inherit;color:inherit}"
 EXTRA_CSS += " .mk-tr{text-align:center!important;width:28px;font-size:12px} .mk-tr.up{color:#6E8B57} .mk-tr.dn{color:#a33a2a} .mk-tr.lvl{opacity:.4}"
 EXTRA_CSS += " #home .hero{padding-top:18px;padding-bottom:18px;min-height:0} #home .hero .logo{height:84px;width:auto} #home .hello{font-size:26px}"
-EXTRA_CSS += " .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+2),.mk-dwt th:nth-child(n+2){width:52px} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
+EXTRA_CSS += " .mk-so td:first-child{white-space:normal} .mk-so .mk-of{display:block} .mk-fw td,.mk-fw th{padding:4px 3px;font-variant-numeric:tabular-nums} .mk-fw td:first-child{white-space:nowrap} .mk-cal{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(43,35,32,.1)} .mk-cal:first-of-type{border-top:0} .mk-cd{flex:0 0 46px;text-align:center;border-radius:12px;padding:6px 0;background:#f6efe4;align-self:flex-start} .mk-cd span{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#A45823;line-height:1.2} .mk-cd b{display:block;font-family:Fredoka,Nunito,sans-serif;font-size:22px;font-weight:600;line-height:1.05;color:#2B2320} .mk-cal.first .mk-cd{background:#A45823} .mk-cal.first .mk-cd span,.mk-cal.first .mk-cd b{color:#FBF6EE} .mk-ce{flex:1 1 auto;min-width:0} .mk-ev{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:4px solid #6E8B57;border-radius:2px;margin:0 0 6px;background:rgba(110,139,87,.07)} .mk-ev.t1{border-left-color:#d9a400;background:rgba(217,164,0,.08)} .mk-ev.t2{border-left-color:#A45823;background:rgba(164,88,35,.07)} .mk-ev:last-child{margin-bottom:0} .mk-et{flex:0 0 48px;font-weight:800;font-size:14px;line-height:1.3} .mk-et small{font-weight:600;font-size:10.5px;opacity:.65;margin-left:1px} .mk-ed{flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.3;padding-right:6px} .mk-ed b{display:block} .mk-ed span{display:block;font-size:12px;opacity:.7} .mk-ed em{display:block;font-style:normal;font-size:11.5px;font-weight:700;color:#a33a2a;margin-top:2px} .mk-nil{font-size:13px;opacity:.45;padding:12px 0 0} .mk-mini{display:block;margin-top:3px} .mk-odd{font-size:11.5px;color:#a33a2a;font-weight:700;margin-top:2px} .mk-next{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#A45823;margin-top:14px} .mk-day{font-weight:800;font-size:13px;margin:10px 0 2px;color:#2B2320} .mk-bk{list-style:none;margin:0 0 4px;padding:0;font-size:13.5px;line-height:1.35} .mk-bk li{padding:5px 0 5px 10px;border-left:3px solid #6E8B57;margin:3px 0} .mk-bk li.t1{border-left-color:#d9a400} .mk-bk li.t2{border-left-color:#A45823} .mk-bk li b{display:inline-block;min-width:62px} .mk-bk li span{opacity:.7} .mk-dwt td:nth-child(n+2),.mk-dwt th:nth-child(n+2){width:52px} .mk-dwt th{white-space:normal;line-height:1.15} .mk-adm td:nth-child(2){font-size:11.5px;white-space:nowrap;opacity:.8} .mk-status br{display:block;margin-bottom:4px} .mk-sec{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:17px;color:#A45823;margin:18px 0 6px;padding-top:12px;border-top:1px solid rgba(43,35,32,.12)} .mk-lvl td{padding-top:9px;padding-bottom:9px} .mk-lvl td:first-child{font-weight:800} .mk-lvl small{font-weight:400;opacity:.6} .mk-of{font-size:10.5px;font-weight:400;opacity:.65;white-space:nowrap} .mk-wait{font-size:13px;line-height:1.4;background:#f6efe4;border-radius:10px;padding:8px 10px;margin:10px 0 2px} .mk-notes{margin:10px 0 2px} .mk-notes .mk-ul{font-size:12.5px;line-height:1.4;margin-top:4px;list-style:disc;padding-left:18px} .mk-notes .mk-ul li{margin:0 0 5px} .mk-pt{display:flex;margin:10px 0 4px;border:1.5px solid #A45823;border-radius:10px;overflow:hidden} .mk-pt button{flex:1 1 0;font:inherit;font-weight:800;font-size:13px;padding:7px 4px;border:0;background:transparent;color:#A45823;cursor:pointer} .mk-pt button.on{background:#A45823;color:#FBF6EE} .mk-none{font-size:11.5px;opacity:.6;margin-top:3px;font-weight:400} .mk-leg i.dash{background:none;border-top:2px dashed #2b2622;height:0;opacity:.75} .mk-leg.sq i{width:9px;height:9px;border-radius:2px} .mk-sublbl{font-size:12.5px;font-weight:800;margin:12px 0 2px;opacity:.8} .mk-spark{width:160px;margin-top:4px} .mk-src td,.mk-src th{padding:5px 3px;font-variant-numeric:tabular-nums} .mk-src td:first-child{white-space:nowrap} .mk-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0} .mk-t td{vertical-align:middle}"
 EXTRA_CSS += " .mk-tog{display:block;width:100%;background:#f6efe4;border:0;border-radius:10px;padding:8px;margin:8px 0 2px;font-family:inherit;font-weight:800;color:#A45823;font-size:13.5px} .mk-tog.open span{display:inline-block;transform:rotate(180deg)} .mk-x{padding-top:4px} .mk-ul{margin:2px 0 6px;padding-left:4px;list-style:none;font-size:14px;line-height:1.6} body[data-c=sm] .wc.cb, body[data-c=cb] .wc.sm{display:none} .mk-fl{display:inline-block;background:#a33a2a;color:#fff;border-radius:999px;font-size:9px;width:13px;height:13px;line-height:13px;text-align:center;font-weight:800} .mk.wg{padding-top:4px}"
 EXTRA_CSS += " .mk-hb{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:2px 0;font-family:inherit;cursor:pointer;text-align:left} .mk-hb h2{font-size:21px;margin:0;color:#A45823} .mk-hb i{font-style:normal;color:#A45823;font-size:16px;transition:transform .2s} .mk-hb.open i{transform:rotate(180deg)} .mk-b{padding-top:6px} .mk-subt{font-size:12px;opacity:.6;margin:0 0 8px} .mk-card{padding:14px 16px}"
 HOME = (f'<div class="mk" id="mk" data-c="sm">'
         f'<div class="mk-sw"><button class="on" data-s="sm">South Morang</button><button data-s="cb">Craigieburn</button></div>'
-        f'{brief_card()}{conv_card()}{pipe_card()}{occ_card()}{fix_card()}'
+        f'{brief_card()}{conv_card()}{sources_card()}{pipe_card()}{occ_card()}{fix_card()}'
         f'</div>')
 i = built.find('<div class="tiles">'); depth = 0; j = i
 for m in re.finditer(r'<div\b|</div>', built[i:]):

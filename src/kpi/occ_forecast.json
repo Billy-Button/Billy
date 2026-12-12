@@ -1,0 +1,5 @@
+{"source": "Aman and Robyn forecast, 9 Dec 26", "issued": "2026-12-09",
+ "basis": "Occupancy driving revenue, % of long day care places, month by month. From the finance team's workbook sent 9 Dec 26; a reforecast on the rosters is due after 14 Dec 26.",
+ "months": ["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06"],
+ "pct": {"South Morang": [70, 68, 65, 68, 70, 72, 75], "Craigieburn": [30, 25, 34, 36, 40, 45, 51]},
+ "target_june": {"South Morang": 85, "Craigieburn": 70}}
