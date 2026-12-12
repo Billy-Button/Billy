@@ -429,53 +429,51 @@ def conv_block(name):
         if d < 0.96: return f"{d*24:.0f} hrs"
         if abs(d - 1) < 0.05: return "1 day"
         return f"{d:.0f} days" if d >= 10 else f"{d:.1f}".rstrip("0").rstrip(".") + " days"
-    def waits_svg(items):
-        cap = min(max([v for it in items for v in it[1:3] if v is not None] + [7]), 45.0)
-        Wd, RH, L = 340, 56, 2; X = lambda d: L + (Wd - 96) * min(d, cap) / cap; g = ""
-        for i, (lab, nw_, bf_, tg_) in enumerate(items):
+    def pair_svg(rows_):
+        """Rows of (label, small print, before value, now value, before text, now text, red text): pale bar = before, brown bar = now."""
+        Wd, RH, LX = 340, 44, 92; BW = Wd - LX - 96; g = ""
+        mx = max([v for r_ in rows_ for v in r_[2:4] if v is not None] + [1e-9])
+        for i, (lab, sub_, vb, vn, tb_, tn_, red) in enumerate(rows_):
             y = i * RH
-            g += f'<text x="{L}" y="{y+12}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>'
-            tx = X(tg_) if tg_ is not None else 0
-            for v, yy, h, col, bold in ((bf_, y + 19, 8, PAL, False), (nw_, y + 31, 11, EARTH, True)):
-                if v is None: g += f'<text x="{L}" y="{yy+h-1}" font-size="10.5" fill="{INK}" opacity=".5">none yet</text>'; continue
-                w = max(X(v) - L, 3)
-                g += f'<rect x="{L}" y="{yy}" width="{w:.1f}" height="{h}" rx="2.5" fill="{col}"/>'
-                if v > cap: g += f'<path d="M{L+w-9},{yy+h+1} l5,-{h+2} M{L+w-5},{yy+h+1} l5,-{h+2}" stroke="#fff" stroke-width="1.6"/>'
-                g += f'<text x="{max(L+w, tx)+6:.1f}" y="{yy+h-(0.5 if bold else 0)}" font-size="{12 if bold else 10.5}" font-weight="{800 if bold else 500}" fill="{INK}" opacity="{1 if bold else .65}">{fmtd(v)}</text>'
-            if tg_ is not None: g += f'<line x1="{X(tg_):.1f}" y1="{y+16}" x2="{X(tg_):.1f}" y2="{y+45}" stroke="{INK}" stroke-width="1.2" stroke-dasharray="2 2"/>'
-        return f'<svg viewBox="0 0 {Wd} {len(items)*RH}" class="mk-svg">{g}</svg>'
+            g += f'<text x="0" y="{y+16}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>' + (f'<text x="0" y="{y+29}" font-size="9.5" fill="{INK}" opacity=".6">{sub_}</text>' if sub_ else "")
+            wb = max(BW * (vb or 0) / mx, 2); wn = max(BW * (vn or 0) / mx, 2)
+            g += (f'<rect x="{LX}" y="{y+5}" width="{wb:.1f}" height="12" rx="2.5" fill="{PAL}"/><text x="{LX+wb+6:.1f}" y="{y+15}" font-size="11.5" fill="{INK}" opacity=".75">{tb_}</text>' if vb is not None else
+                  f'<text x="{LX}" y="{y+15}" font-size="10.5" fill="{INK}" opacity=".5">none</text>')
+            g += (f'<rect x="{LX}" y="{y+21}" width="{wn:.1f}" height="12" rx="2.5" fill="{EARTH}"/><text x="{LX+wn+6:.1f}" y="{y+31}" font-size="12" font-weight="800" fill="{EARTH}">{tn_}'
+                  + (f'<tspan fill="{RED}" font-size="10.5"> · {red}</tspan>' if red else "") + '</text>' if vn is not None else f'<text x="{LX}" y="{y+31}" font-size="10.5" fill="{EARTH}" font-weight="700">none yet</text>')
+        return f'<svg viewBox="0 0 {Wd} {len(rows_)*RH}" class="mk-svg">{g}</svg>'
     fmed = lambda ms: (lambda v: v[len(v) // 2] if v else None)(sorted(x for x in (fcm.get((m, ""), (None,))[0] for m in ms) if x is not None and x >= 0))
     smed = lambda code, ms: (lambda v: v[len(v) // 2] if v else None)(sorted(x for x in ((sp.get((m, code)) or (0, 0, None))[2] for m in ms) if x is not None))
     snow = lambda code: next((x for x in ((sp.get((m, code)) or (0, 0, None))[2] for m in rec[::-1]) if x is not None), None)
     fnow_ = fcm.get((rec[-1], ""), (None,))[0]
-    items = [("First reply to an enquiry", None if fnow_ is None or fnow_ < 0 else fnow_ / 1440, None if fmed(bef) is None else fmed(bef) / 1440, 1),
-             ("Enquiry → tour booked", snow("enquiry_m1"), smed("enquiry_m1", bef), 1), ("Tour → application", snow("m1_m2"), smed("m1_m2", bef), 2),
-             ("Application → enrolled", snow("m2_m3"), smed("m2_m3", bef), 7), ("Enrolled → started", snow("m3_m4"), smed("m3_m4", bef), None)]
-    leg2 = (f'<div class="mk-leg sq"><span><i style="background:{EARTH}"></i>{since}</span><span><i style="background:{PAL}"></i>{span(bef)}</span>'
-            f'<span><i class="dash" style="width:10px"></i>Target</span></div>')
+    fb_ = None if fmed(bef) is None else fmed(bef) / 1440; fn_ = None if fnow_ is None or fnow_ < 0 else fnow_ / 1440
+    trw = [("First reply", "target 24 hours", fb_, fn_, fmtd(fb_), fmtd(fn_), "")]
+    for lab_, code_, tg_ in (("Tour booked", "enquiry_m1", "target next day"), ("Application", "m1_m2", "target 2 days"), ("Enrolled", "m2_m3", "target 5 days"), ("Started", "m3_m4", "date asked for")):
+        vb_, vn_ = smed(code_, bef), snow(code_); trw.append((lab_, tg_, vb_, vn_, fmtd(vb_), fmtd(vn_), ""))
+    leg2 = f'<div class="mk-leg sq"><span><i style="background:{PAL}"></i>{span(bef)}</span><span><i style="background:{EARTH}"></i>{since}</span></div>'
     timing_t = timing[timing.index("<table"):]; drops_t = drops[drops.index("<table"):]; why_l = why[why.index('<div class="mk-notes"'):] if 'class="mk-notes"' in why else ""
     timing = (sowhat(f'<b>{since}:</b> {S(fc, rec, 3):g} of {S(fc, rec, 0):g} replies within 24 hours.', [f'Before: {S(fc, bef, 3):g} of {S(fc, bef, 0):g} ({pct(S(fc, bef, 3), S(fc, bef, 0))}).',
                      f'Tour follow-up in 2 days: {S(c3, rec, 3):g} of {S(c3, rec, 2):g}; before {pct(S(c3, bef, 3), S(c3, bef, 2))}.'])
-              + '<div class="mk-sublbl">Typical wait at each step</div>' + waits_svg(items) + leg2)
+              + '<div class="mk-sublbl">Typical wait to reach each step</div>' + pair_svg(trw) + leg2)
     def funnel_svg(rows_):
-        Wd, RH, LX = 340, 38, 84; BW = Wd - LX - 74; g = ""
+        Wd, RH, LX = 340, 44, 92; BW = (Wd - LX - 96) / max(tb[1] / enq[1] if enq[1] else 1, tb[0] / enq[0] if enq[0] else 1, 0.01); g = ""
         for i, (lab, b_, n_) in enumerate(rows_):
-            y = i * RH; pb = b_ / rows_[0][1] if rows_[0][1] else 0; pn = n_ / rows_[0][2] if rows_[0][2] else 0
-            g += f'<text x="0" y="{y+17}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>'
-            g += f'<rect x="{LX}" y="{y+6}" width="{max(BW*pb,2):.1f}" height="12" rx="2.5" fill="{PAL}"/><text x="{LX+max(BW*pb,2)+6:.1f}" y="{y+16}" font-size="11.5" fill="{INK}"><tspan font-weight="800">{100*pb:.0f}%</tspan><tspan opacity=".6"> · {b_:g}</tspan></text>'
-            g += f'<rect x="{LX}" y="{y+21}" width="{max(BW*pn,2):.1f}" height="7" rx="2" fill="{EARTH}"/><text x="{LX+max(BW*pn,2)+6:.1f}" y="{y+28}" font-size="10.5" fill="{EARTH}" font-weight="700">{100*pn:.0f}% · {n_:g}</text>'
+            y = i * RH; pb = b_ / enq[1] if enq[1] else 0; pn = n_ / enq[0] if enq[0] else 0
+            g += f'<text x="0" y="{y+16}" font-size="12.5" font-weight="700" fill="{INK}">{lab}</text>'
+            g += f'<rect x="{LX}" y="{y+5}" width="{max(BW*pb,2):.1f}" height="12" rx="2.5" fill="{PAL}"/><text x="{LX+max(BW*pb,2)+6:.1f}" y="{y+15}" font-size="11.5" fill="{INK}" opacity=".75">{100*pb:.0f}% · {b_:g}</text>'
+            g += f'<rect x="{LX}" y="{y+21}" width="{max(BW*pn,2):.1f}" height="12" rx="2.5" fill="{EARTH}"/><text x="{LX+max(BW*pn,2)+6:.1f}" y="{y+31}" font-size="12" fill="{EARTH}" font-weight="800">{100*pn:.0f}% · {n_:g}</text>'
         return f'<svg viewBox="0 0 {Wd} {len(rows_)*RH}" class="mk-svg">{g}</svg>'
-    fr = [("Enquiries", enq[1], enq[0]), ("Tour booked", tb[1], tb[0]), ("Toured", tr[1], tr[0]), ("Applied", fp[1], fp[0]), ("Enrolled", ec[1], ec[0]), ("Started", st[1], st[0])]
+    fr = [("Tour booked", tb[1], tb[0]), ("Toured", tr[1], tr[0]), ("Applied", fp[1], fp[0]), ("Enrolled", ec[1], ec[0]), ("Started", st[1], st[0])]
     drops = (sowhat(f'<b>Before:</b> {ec[1]:g} of {enq[1]:g} enquiries enrolled ({pct(ec[1], enq[1])}).', [f'{since}: {ec[0]:g} of {enq[0]:g} so far' + ('; too early to judge.' if early else '.')])
-             + '<div class="mk-sublbl">Of every 100 enquiries, how many reach each step</div>' + funnel_svg(fr)
+             + '<div class="mk-sublbl">Share of enquiries reaching each step</div>' + funnel_svg(fr)
              + f'<div class="mk-leg sq"><span><i style="background:{PAL}"></i>{span(jb)}</span><span><i style="background:{EARTH}"></i>{since}{", so far" if early else ""}</span></div>')
-    def tile(n, lab, late=None, was=None):
-        return (f'<div class="mk-tile"><b>{n:g}</b><span>{lab}</span>' + (f'<em class="late">{late:g} past target</em>' if late else '')
-                + (f'<em>{was:g} at end {ml(back)}</em>' if was is not None else '') + '</div>')
     waiting_t = waiting[waiting.index("<table"):]
+    late_ = lambda n: f"{n:g} late" if n else ""
+    wrw = [("After tour", "no application", was1[0], now1[0], f"{was1[0]:g}", f"{now1[0]:g}", late_(now1[1])), ("Applied", "not yet enrolled", was1[2], now1[2], f"{was1[2]:g}", f"{now1[2]:g}", late_(now1[3])),
+           ("Enrolled", "waiting to start", was2[0], now2[0], f"{was2[0]:g}", f"{now2[0]:g}", late_(now2[1])), ("Gone quiet", "never closed", was2[2], now2[2], f"{was2[2]:g}", f"{now2[2]:g}", "")]
     waiting = (sowhat(f'<b>{now1[0] + now1[2] + now2[0]:g} families</b> are waiting today.', [f'{now1[1] + now1[3] + now2[1]:g} of them are past the target for their step.'])
-               + '<div class="mk-tiles">' + tile(now1[0], "Toured, no application yet", now1[1], was1[0]) + tile(now1[2], "Applied, not yet enrolled", now1[3], was1[2])
-               + tile(now2[0], "Enrolled, waiting to start", now2[1], was2[0]) + tile(now2[2], "Gone quiet, never closed", None, was2[2]) + '</div>')
+               + '<div class="mk-sublbl">Families waiting at each step</div>' + pair_svg(wrw)
+               + f'<div class="mk-leg sq"><span><i style="background:{PAL}"></i>End {ml(back)}</span><span><i style="background:{EARTH}"></i>Today</span></div>')
     top = sorted(allr.items(), key=lambda kv: -kv[1])[:6]; mx = max([v for _, v in top] + [1])
     whybars = "".join(f'<div class="mk-hb2"><span>{k_.capitalize()}</span><u><i style="width:{100*v/mx:.0f}%;background:{"#b7b0a8" if k_ == "no reason given" else EARTH}"></i></u><b>{v:g}</b></div>' for k_, v in top)
     why = (sowhat(f'<b>{tot:g} families lost</b>, enquiries {span(six)}.', ([f'Most were lost {max(bystep)[1].lower()}: {max(bystep)[0]:g}.'] if bystep else []))
@@ -491,7 +489,7 @@ def conv_card():
     for k, name, _ in CEN:
         st, tbl, nt = conv_block(name)
         body += f'<div class="mk-c {k}"><div class="mk-row">{tbl}</div></div>'
-        ex += f'<div class="mk-c {k}">' + tabs([("o", "On time"), ("s", "Steps"), ("l", "Lost"), ("a", "Notes"), ("b", "Months")], "x") + panes([("o", st[0]), ("s", st[1]), ("l", st[2] or '<p class="mk-foot">No families closed as lost.</p>'), ("a", nt), ("b", cohort_table(name, FJ))], "", "x") + '</div>'
+        ex += f'<div class="mk-c {k}">' + tabs([("b", "By month"), ("o", "Targets met"), ("a", "Notes")], "x") + panes([("b", cohort_table(name, FJ)), ("o", st[0]), ("a", nt)], "", "x") + '</div>'
     return card("Conversion", "", body, expand=ex, tog="More")
 def tabs(labels, g="a"): return f'<div class="mk-pt" data-g="{g}" role="tablist" aria-label="View">' + "".join(f'<button type="button"{" class=on" if i == 0 else ""} data-v="{v}" onclick="{PT_JS}">{t}</button>' for i, (v, t) in enumerate(labels)) + '</div>'
 def panes(parts, cls="", g="a"): return "".join(f'<div class="mk-pv {cls}" data-g="{g}" data-v="{v}"{"" if i == 0 else " hidden"}>{h}</div>' for i, (v, h) in enumerate(parts))
