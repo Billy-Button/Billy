@@ -145,12 +145,12 @@ def brief_card():
         tbl = (f'<table class="mk-t mk-dwt"><tr><th></th><th>10 days</th><th>{DAY:%a}</th><th>Week so far</th><th>Usual week</th><th></th></tr>{rows}</table>')
         body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("u", "Coming up"), ("t", "Trend")], "d")
                  + panes([("u", lst), ("t", tbl + hand)], "", "d") + '</div></div>')
-        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up</b> shows every tour and orientation booked in LineLeader for the next 5 working days. Each booking shows the children’s ages and the start date the family asked for. The chart above it counts the bookings beyond those 5 days, by the week they fall in.',
-                                                  'Billy holds no family or child names: it prompts, and the specifics are in LineLeader.',
-                                                  f'The small bars beside each row are the last 10 working days, {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, with the latest day solid.', '⚠️ marks a booking whose LineLeader record looks wrong. These are counted in Data fixes for Kirsty to fix.',
-                                                  f'<b>Week so far</b> is Monday to {DAY:%A}. <b>Usual week</b> is the average of the 12 weeks before it. The arrow compares the week so far with the usual pace for {days_in} of 5 days.',
-                                                  'Net movement is Started less Left less Left for school, in spots.',
-                                                  'A quiet day can be a day the office did not enter records, not a day nothing happened.']) + '</div>'
+        ex += f'<div class="mk-c {k}">' + notes(['<b>Coming up:</b> bookings, next 5 working days.', 'Each shows ages and the start date wanted.', 'Chart: later bookings, by the week they fall in.',
+                                                  'No names in Billy; details are in LineLeader.',
+                                                  f'Small bars: {D10[0].day} {D10[0]:%b} to {D10[-1].day} {D10[-1]:%b}, latest day solid.', '⚠️ Record looks wrong; counted in Data fixes.',
+                                                  f'<b>Week so far:</b> Monday to {DAY:%A}.', '<b>Usual week:</b> average of the 12 weeks before.', f'Arrow: against the usual pace for {days_in} of 5 days.',
+                                                  'Net: Started − Left − Left for school, in spots.',
+                                                  'A quiet day may mean nothing was entered.']) + '</div>'
     return card("Daily brief", f"Figures to {DAY:%a} {DAY.day} {DAY:%b} · bookings as at {TODAY:%a} {TODAY.day} {TODAY:%b}", body, expand=ex)
 # ---------- occupancy
 CL = {"sm": [76.8, 75.8, 79.1, 79.4], "cb": [33.4, 32.7, 33.3, 34.7]}   # closing week Jul–Oct 26, certified
@@ -246,11 +246,11 @@ def waiting(name):
     wp = MSP.get((name, "now", "wp"), (0, 0)); ob = MSP.get((name, "now", "o1b"), (0, 0))[0]; _, _, nn, ns = EN.E[name]
     return (f'<p class="mk-wait"><b>Waiting now:</b> {wp[0]:g} application{"" if wp[0] == 1 else "s"} pending · {nn:g} enrolled, not started ({ns:g} spots) · '
             f'{ob:g} first orientation{"" if ob == 1 else "s"} booked</p>')
-PDEF = ['<b>Enquiries</b>: new families in LineLeader, counted as the Dashboard counts them; enquiries keyed in bulk are left out. <b>Toured</b>: families whose tour ran.',
-        '<b>Applications</b>: families whose Owna enrolment form came in. <b>Enrolled</b>: families pulled into Owna, where the $50 is charged.',
-        '<b>Orientations</b>: families whose first orientation was completed in LineLeader, the handover from enrolments to the centre.',
-        '<b>Started</b>: booked days a week of children whose first day fell in the period.',
-        '<b>Waiting now</b> is today’s position: applications not yet enrolled, children enrolled with a start date ahead, and first orientations booked.']
+PDEF = ['<b>Enquiries:</b> new families in LineLeader.', 'Enquiries keyed in bulk are left out.', '<b>Toured:</b> families whose tour ran.',
+        '<b>Applications:</b> Owna enrolment forms received.', '<b>Enrolled:</b> pulled into Owna; $50 charged.',
+        '<b>Orientations:</b> first orientation completed.', 'That is the handover to the centre.',
+        '<b>Started:</b> booked days a week of new starters.',
+        '<b>Waiting now:</b> today’s position.', 'Applied, not enrolled; enrolled, not started.', 'And first orientations booked ahead.']
 def pipe_week(name):
     rows = ""; S = {}
     for code, lab in PROWS:
@@ -258,7 +258,7 @@ def pipe_week(name):
         rows += prow(lab, v, roll, sum(v[:-1]) / 12, col=SAGE, labs=wlabs(wks))
     we = LASTMON + dt.timedelta(6); a = sum(S["st"][:-1]) / 12
     head = f'Started: <b>{S["st"][-1]:g} spots</b> last week, {trend(S["st"][-1], a)} the 12-week average of {a:.1f} a week.'
-    return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows), notes(PDEF + ['Each row shows the last week and the 12 weeks before it. Avg and the dashed line are the 12-week average.'])
+    return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows), notes(PDEF + ['Each row: last week and the 12 weeks before.', 'Avg and dashed line: the 12-week average.'])
 def pipe_month(name):
     ms = months12(name); g = mget(name); rows = ""; S = {}
     for code, lab in PROWS:
@@ -266,9 +266,9 @@ def pipe_month(name):
         rows += prow(lab, v, [avg] * len(v), avg, col=SAGE, labs=mlabs(ms))
     mo = dt.date.fromisoformat(ms[-1] + "-01"); m0 = dt.date.fromisoformat(ms[0] + "-01"); a = sum(S["st"]) / len(ms)
     head = f'Started: <b>{S["st"][-1]:g} spots</b> in {mo:%B}, {trend(S["st"][-1], a)} the 12-month average of {a:.1f} a month.'
-    opened = ['The centre opened during these 12 months, so the first months are the opening intake and lift the averages.'] if g(ms[0], "op") == 0 else []
-    return head, TBL(f'{mo:%B %y}', 'Month', rows), notes(PDEF + opened + [f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.',
-                                                                          'LineLeader records begin in early 2026, so the first bars for Enquiries, Toured and Orientations are low or empty.'])
+    opened = ['Opening intake lifts the early averages.'] if g(ms[0], "op") == 0 else []
+    return head, TBL(f'{mo:%B %y}', 'Month', rows), notes(PDEF + opened + [f'{m0:%b %y} to {mo:%b %y}, complete months.', 'Avg and dashed line: the 12-month average.',
+                                                                          'LineLeader records begin in early 2026.', 'So the first LineLeader bars are low or empty.'])
 CSTEPS = [("Enquiry → Enrolled", 6, 2), ("Enquiry → Toured", 4, 2), ("Toured → Applied", 5, 4), ("Applied → Enrolled", 6, 5), ("Enrolled → Started", 7, 6)]
 def cohort_table(name, FJ):
     """Cross-check: what each month's enquiries became (by month of enquiry). Months under 8 weeks old carry no rate."""
@@ -303,11 +303,11 @@ def conv_block(name):
     status = (f'<b>This week so far</b> ({SOFAR}): {pl_(tw["enq"], "enquiry")}, {tw["tc"]:g} toured, {pl_(tw["pe"], "application")}, {tw["ec"]:g} enrolled.<br>'
               f'<b>Last 12 weeks:</b> {n12:g} of {d12:g} enquiries enrolled (<b>{p12:.0f}%</b>), {trend(p12, pl, 3)} {pl:.0f}% {longtxt}.')
     tbl = f'<table class="mk-t"><tr><th>Trend: rolling 12 weeks</th><th>12 wks</th><th>{longlab}</th><th></th></tr>{rows}</table>'
-    nt = notes(['Each rate is the families who reached a stage in the period, over the families who reached the stage before it in the same period. It is current, but a family enrolling now may have enquired earlier.',
-                'The bars are the 12-week rate at the end of each of the last 13 weeks, so they show the trend. The dashed line is the longer-run rate.',
-                f'The longer-run column runs {longtxt}; a full 12 months of LineLeader records will exist from about March 2027.',
-                'One week is too few families for a rate, so this week is shown as counts. A step can read over 100% when a backlog is cleared.',
-                'Enquiries keyed into LineLeader in bulk are left out of the count, as the Dashboard does.'])
+    nt = notes(['Rate: this stage ÷ the stage before, same period.', 'A family enrolling now may have enquired before.',
+                'Bars: 12-week rate, each of the last 13 weeks.', 'Dashed line: the longer-run rate.',
+                f'Longer run: {longtxt}.', 'A full 12 months of records from March 2027.',
+                'This week is counts only: too few for a rate.', 'Over 100% means a backlog was cleared.',
+                'Enquiries keyed in bulk are left out.'])
     return status, tbl, nt
 def conv_card():
     FJ = json.load(open(SRC / "kpi/funnel.json")); body = ""; ex = ""
@@ -382,11 +382,11 @@ def sources_card():
         nr = R.get("Not recorded", [0, 0, 0, 0])
         body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{st}</div>' + tabs([("m", "How they heard of us"), ("c", "How they got in touch")], "s") + panes([("m", '<p class="mk-cap">Which marketing brings families, and which of it enrols.</p>' + tbl), ("c", '<p class="mk-cap">Which door they used, and how well each one converts.</p>' + ctbl + '<p class="mk-foot">Enquiries since March that are old enough to judge, and the share enrolled today.</p>')], "", "s") + '</div></div>')
         ssvg, oth, all3 = src_svg(name)
-        ex += (f'<div class="mk-c {k}">' + notes(['<b>How they heard of us</b> is the marketing source recorded in LineLeader: what brought the family to us. <b>12 wks</b> is enquiries in the last 12 weeks; <b>12 before</b> is the 12 weeks before that.',
-                                                  '<b>Enrolled</b> is the share of that source’s enquiries, more than 8 weeks old and since March, that are enrolled today. Sources with fewer than 5 such enquiries show the count only.',
-                                                  'These tables count every enquiry record, including ones keyed in bulk after an event or stall, so totals are higher than the Enquiries row in Pipeline.',
-                                                  f'Source not recorded: {nr[0]:g} of {tot12:g} enquiries in the last 12 weeks.',
-                                                  '<b>How they got in touch</b> is LineLeader’s contact type: the door the family used (web form, walk-in, phone, link). It covers enquiries since March that are old enough to judge. One family has both: they might see the centre signage, then walk in.', '“Other” means no real contact type was recorded; it is counted in Data fixes. “Link” is LineLeader’s own label, to be confirmed with Kirsty.'])
+        ex += (f'<div class="mk-c {k}">' + notes(['<b>Heard of us:</b> the LineLeader marketing source.', '<b>12 wks:</b> last 12 weeks. <b>12 before:</b> those prior.',
+                                                  '<b>Enrolled:</b> share enrolled today, since March.', 'Only enquiries over 8 weeks old are judged.', 'Under 5 such enquiries: count only, no rate.',
+                                                  'Bulk-keyed enquiries included; totals run higher.',
+                                                  f'Source not recorded: {nr[0]:g} of {tot12:g} in 12 weeks.',
+                                                  '<b>Got in touch:</b> the LineLeader contact type.', 'A family has both: saw signage, then walked in.', '“Other”: no contact type recorded; in Data fixes.', '“Link” is LineLeader’s label; Kirsty to confirm.'])
                + f'<div class="mk-sublbl">Contact type by month</div>{ssvg}<p class="mk-foot">Other or not recorded: {oth} of {all3} in the last three months. *Month to date.</p></div>')
     return card("Sources", "", body, expand=ex)
 
@@ -467,11 +467,12 @@ def occ_card():
         sb, sn = spots_block(name, places)
         body += (f'<div class="mk-c {k}"><div class="mk-row"><div class="mk-status">{status}</div>' + tabs([("n", "12 weeks"), ("w", "Week by week"), ("y", "12 months"), ("h", "History")], "o")
                  + panes([("n", n12), ("w", wtab), ("y", m12), ("h", sb)], "", "o") + '</div></div>')
-        ex += (f'<div class="mk-c {k}">' + tabs([("a", "Occupancy"), ("b", "Spots in and out"), ("c", "Who left")], "x") + panes([("a", notes(['<b>Today</b> is every child enrolled in Owna, including those not yet started, plus last week’s casual days, over licensed places × 5.',
-                                                  '<b>12-week average</b> is Owna booked days, casual included, over the last 12 complete weeks.',
-                                                  '<b>Booked now, no new enrolments</b> starts from children enrolled and started today and applies only what Owna already holds for each week: start dates, finish dates and school-leaver finish dates, plus the usual casual days. It is a floor, not a forecast: it assumes no new enrolments and no new notices.', 'School leavers with no finish date in Owna are assumed to stay for vacation care and leave by 1 February. The dotted line shows occupancy if they left now.', 'The 12-week average is the level; "rising" or "falling" is the straight-line trend through those 12 weeks, in percentage points a week. The trend is not projected forward, because January’s school leavers break it every year.',
-                                                  f'<b>Finance forecast</b> is the occupancy the finance team’s forecast uses to drive revenue ({OF["source"]}), % of long day care places by month. A reforecast is due after 14 December.',
-                                                  'The two are measured slightly differently, so read the gap as a direction, not to the decimal.'], "Occupancy: notes")), ("b", sn[0]), ("c", sn[1])], "", "x") + '</div>')
+        ex += (f'<div class="mk-c {k}">' + tabs([("a", "Occupancy"), ("b", "Spots in and out"), ("c", "Who left")], "x") + panes([("a", notes(['<b>Today:</b> all enrolled in Owna, started or not.',
+                                                  'Plus last week’s casual days, over places × 5.',
+                                                  '<b>12-week average:</b> booked days, with casuals.',
+                                                  '<b>Booked now:</b> only what Owna holds by week.', 'A floor, not a forecast: no new enrolments.', 'Undated school leavers: assumed gone by 1 Feb.', 'Dotted line: occupancy if they left now.', 'Rising or falling: the trend over those 12 weeks.', 'Trend is not projected: January leavers break it.',
+                                                  f'<b>Finance forecast:</b> {OF["source"].replace(" forecast", "")}.', 'It is % of long day care places, by month.', 'A reforecast is due after 14 December.',
+                                                  'Measured differently: read the gap as direction.'], "Occupancy: notes")), ("b", sn[0]), ("c", sn[1])], "", "x") + '</div>')
     return card("Occupancy", "", body, expand=ex)
 
 # ---------- occupancy: spots in and out
@@ -497,12 +498,13 @@ def spots_week(name, places):
     we = LASTMON + dt.timedelta(6); st, lo, ls = S["st"][-1], S["lo"][-1], S["ls"][-1]
     wk13 = wk24[11:]; lsk13 = sum(wk_tot(name, "ls", w_, 1) for w_ in wk13); lsnow = wk_tot(name, "ls", THISMON); lsknow = wk_tot(name, "ls", THISMON, 1)
     head = f'Net movement: <b>{sgn(nv[-1])} spots</b> last week, {trend(nv[-1], n12)} the 12-week average of {sgn(n12, ".1f")} a week.'
-    nt = notes([f'<b>The maths, week to {we.day} {we:%b}:</b> +{st:g} started − {lo:g} left − {ls:g} left for school = <b>{sgn(st - lo - ls)} spots</b>.',
-                f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk13)}) have gone in the 13 weeks shown' + (f', and a further {lsnow:g} spots ({kids(lsknow)}) this week so far.' if lsnow else '.'),
-                'Left is families leaving other than for school. School leavers are counted on their Owna finish date.',
-                'Opening, Closing and Days added less dropped are shown by month only. By week they do not add up: a child who finishes on Friday is still booked all that week, so the fall shows the week after.',
-                'Total booked is every Owna booked day Monday to Friday, casual days included, over licensed places × 5.',
-                'Each row shows the last week and the 12 weeks before it. Avg and the dashed line are the 12-week average.'], "Spots in and out: notes")
+    nt = notes([f'<b>{we.day} {we:%b}:</b> +{st:g} started −{lo:g} left −{ls:g} school = <b>{sgn(st - lo - ls)}</b>.',
+                f'School leavers, 13 wks: {sum(S["ls"]):g} spots ({kids(lsk13)}).']
+               + ([f'This week so far: {lsnow:g} more ({kids(lsknow)}).'] if lsnow else [])
+               + ['Left: families leaving other than for school.', 'School leavers count on their Owna finish date.',
+                'Opening, Closing, day changes: by month only.', 'By week they do not add up (Friday leavers).',
+                'Total booked: all booked days over places × 5.',
+                'Each row: last week and the 12 weeks before.', 'Avg and dashed line: the 12-week average.'], "Spots in and out: notes")
     return head, TBL(f'Week to {we.day} {we:%b}', 'Week', rows), nt
 def spots_month(name, places):
     ms = months12(name); g = mget(name); m = ms[-1]; L = mlabs(ms); S = {}
@@ -520,12 +522,16 @@ def spots_month(name, places):
     lsk = sum(g(x, "ls", 1) for x in ms); lsum = sum(g(x, "ls") for x in ms if x[5:] in ("12", "01", "02"))
     summer = f', {lsum:g} of them in December to February' if sum(S["ls"]) and lsum / sum(S["ls"]) >= 0.5 else ''
     head = f'Net movement: <b>{sgn(nv[-1])} spots</b> in {mo:%B}, {trend(nv[-1], navg)} the 12-month average of {sgn(navg, ".1f")} a month.'
-    nt = notes([f'<b>The maths, {mo:%B}:</b> {g(m,"op"):g} opening + {g(m,"st"):g} started {"+" if dv[-1] >= 0 else "−"} {abs(dv[-1]):g} days ({g(m,"xd"):g} added, {g(m,"fd"):g} dropped) − {g(m,"lo"):g} left − {g(m,"ls"):g} left for school = <b>{g(m,"cl"):g} closing</b>, a net {sgn(nv[-1])}.',
-                f'Closing {g(m,"cl"):g} + {g(m,"cs"):g} casual = <b>{g(m,"ct"):g} total</b>. Percentages are of licensed places × 5 ({places * 5} spots).',
-                f'<b>School leavers:</b> {sum(S["ls"]):g} spots ({kids(lsk)}) over the 12 months{summer}.']
-               + (['The centre opened during these 12 months, so the first months are the opening intake and lift the averages.'] if g(ms[0], "op") == 0 else [])
-               + ['Opening and Closing are permanent booked spots a week from Owna; casual days are added after Closing because they do not carry forward.',
-                  f'{m0:%b %y} to {mo:%b %y}, complete months. Avg and the dashed line are the 12-month average.'], "Spots in and out: notes")
+    nt = notes([f'<b>{mo:%B}:</b> opening {g(m,"op"):g}, closing <b>{g(m,"cl"):g}</b>, net {sgn(nv[-1])}.',
+                f'+{g(m,"st"):g} started {"+" if dv[-1] >= 0 else "−"}{abs(dv[-1]):g} days −{g(m,"lo"):g} left −{g(m,"ls"):g} school.',
+                f'Day changes: {g(m,"xd"):g} added, {g(m,"fd"):g} dropped.',
+                f'Closing {g(m,"cl"):g} + {g(m,"cs"):g} casual = <b>{g(m,"ct"):g} total</b>.',
+                f'Percentages are of {places * 5} spots (places × 5).',
+                f'School leavers, 12 mths: {sum(S["ls"]):g} spots ({kids(lsk)}).']
+               + ([f'{lsum:g} of those spots went in Dec to Feb.'] if summer else [])
+               + (['Opening intake lifts the early averages.'] if g(ms[0], "op") == 0 else [])
+               + ['Opening and Closing: permanent booked spots.', 'Casual days are added after Closing.',
+                  f'{m0:%b %y} to {mo:%b %y}, complete months.', 'Avg and dashed line: the 12-month average.'], "Spots in and out: notes")
     return head, TBL(f'{mo:%B %y}', 'Month', rows), nt
 def spots_block(name, places):
     hw, tw, nw = spots_week(name, places); hm, tm, nm = spots_month(name, places)
@@ -541,16 +547,15 @@ def who_left(name):
         return sorted(o.items(), key=lambda kv: -kv[1][1])
     rooms, ten, why = grp("lr:"), grp("lt:"), grp("ly:")
     n = sum(v[1] for _, v in rooms); sp = sum(v[0] for _, v in rooms)
-    if not n: return notes([f'No children left in the 13 weeks to {d1.day} {d1:%b}, other than for school.'], "Who left and why")
-    lst = lambda g, f=str: " · ".join(f"{f(k)} {v[1]:g}" for k, v in g)
+    if not n: return notes([f'No one left in the 13 weeks to {d1.day} {d1:%b}.', 'School leavers are not counted here.'], "Who left and why")
     rec = [(k, v) for k, v in why if k not in ("not recorded", "unknown")]; nrec = sum(v[1] for _, v in rec)
     order = {"under 6 months": 0, "6 to 12 months": 1, "over a year": 2, "start date not recorded": 3}
     ten = sorted(ten, key=lambda kv: order.get(kv[0], 9))
-    return notes([f'<b>{kids(n)}, {sp:g} spots</b> left in the 13 weeks to {d1.day} {d1:%b}, not counting school leavers.',
-                  f'<b>Rooms:</b> {lst(rooms, lambda k: k.title())}.',
-                  f'<b>Time with us:</b> {lst(ten, lambda k: k.capitalize())}.',
-                  f'<b>Why:</b> a reason is recorded for <b>{nrec:g} of {n:g}</b>' + (f': {lst(rec, lambda k: k.capitalize())}.' if rec else '.'),
-                  'Reasons are LineLeader’s withdrawn reason for the family, where the office entered one. Owna holds no reason.'], "Who left and why")
+    each = lambda g, f: [f'{f(k)}: {v[1]:g}' for k, v in g]
+    return (notes([f'<b>{kids(n)}, {sp:g} spots</b>, 13 weeks to {d1.day} {d1:%b}.', 'School leavers are not counted here.'], "Who left and why")
+            + notes(each(rooms, lambda k: k.title()), "Rooms") + notes(each(ten, lambda k: k.capitalize()), "Time with us")
+            + notes([f'Reason recorded for <b>{nrec:g} of {n:g}</b>.'] + each(rec, lambda k: k.capitalize())
+                    + ['Reasons come from LineLeader, where entered.', 'Owna holds no leaving reason.'], "Why"))
 
 # ---------- weekly bars with 12-week rolling line
 def wseries(c, code, j=0, n=13):
@@ -762,11 +767,11 @@ def fix_card():
                  '<table class="mk-t mk-adm"><tr><th>What is missing or late</th><th>Owner</th><th>Open</th></tr>'
                  + "".join(f'<tr><td>{lab}</td><td>{o}<div class="mk-of">{sysn}</div></td><td><b>{v:g}</b></td></tr>' for o, sysn, lab, v in G) + '</table>'
                  + (f'<p class="mk-wait"><b>Entered late:</b> {bulk:g} enquiries in the last 13 weeks were keyed in bulk, so they are left out of the trend and the conversion rates.</p>' if bulk else '') + '</div>')
-        ex += (f'<div class="mk-c {k}">' + notes(['Entering each enquiry on the day keeps it in the trend and the conversion rates.'], "Entered late") + notes(['Starters with no orientation recorded (Kirsty for the first, the centre for the second).',
-                                                  'Family feedback not entered after a tour or orientation (whoever ran it).', 'Applications not pulled through within 5 business days (centre admin, Owna).',
-                                                  'School leavers with no finish date (centre admin, Owna).', 'Enquiries waiting for first contact (Kirsty).'], "Counts still to come")
-               + notes(['Each line is something not yet recorded, or recorded late, with the person who owns it. Ownership is proposed and to be confirmed.',
-                        f'Pending records are as at {PFm.SNAP}. Record numbers by family code are requested from Dima.']) + '</div>')
+        ex += (f'<div class="mk-c {k}">' + notes(['Same-day entry keeps the trend and rates true.'], "Entered late") + notes(['No orientation recorded (Kirsty; centre).',
+                                                  'Feedback not entered after a tour (who ran it).', 'Applications not pulled in 5 days (admin).',
+                                                  'School leavers, no finish date (centre admin).', 'Enquiries awaiting first contact (Kirsty).'], "Counts still to come")
+               + notes(['Each line: a late or missing record, and owner.', 'Ownership is proposed, to be confirmed.',
+                        f'Pending records as at {PFm.SNAP}.', 'Record numbers by family code: asked of Dima.']) + '</div>')
     return card("Data fixes", "", body, expand=ex)
 def card(title, sub, body, more="", owner=False, go=None, expand=None):
     x = (f'<div class="mk-x" hidden><button class="mk-back" type="button">‹ Back</button>{expand}</div><button class="mk-tog" type="button">Notes</button>') if expand else ""
