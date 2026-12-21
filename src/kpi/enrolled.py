@@ -1,9 +1,9 @@
 # Enrolled occupancy: every current Owna enrolment (attending), including children not yet started.
 # Source: semantic_v2.owna_child where attending. Refresh with the SQL in ENROLLED.md.
-SNAP = "2026-12-21T03:06:48+11:00"
-AS_AT = "2026-12-21"
+SNAP = "2026-12-22T04:04:27+11:00"
+AS_AT = "2026-12-22"
 # centre: (children, booked spots a week, not-yet-started children, their spots)
-E = {'Craigieburn': (109, 318.0, 13, 36.0), 'South Morang': (136, 380.0, 4, 11.0)}
+E = {'Craigieburn': (109, 318.0, 13, 36.0), 'South Morang': (135, 378.0, 4, 11.0)}
 # casual days booked in the last full week (Mon-Fri), current_owna_occupancy_day.casual
 CAS_WEEK = "14-18 Dec"
 CAS = {'South Morang': 18, 'Craigieburn': 10}
